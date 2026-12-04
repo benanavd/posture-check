@@ -4,7 +4,7 @@
   ],
   "settings": {
     "git.openRepositoryInParentFolders": "never",
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+    "python.defaultInterpreterPath": "${workspaceFolder:posture}/.venv/Scripts/python.exe",
     "files.exclude": { "**/.venv": true, "**/__pycache__": true },
     "search.exclude": { "voices.js": true },
     "files.readonlyInclude": { "voices.js": true }
@@ -17,6 +17,14 @@
         "type": "shell",
         "command": "Start-Process '${workspaceFolder}\\index.html'",
         "options": { "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+        "problemMatcher": []
+      },
+      {
+        "label": "Build and install desktop app",
+        "detail": "Downloads Electron (first time only), builds build\\Posture Check and installs it for this user",
+        "type": "shell",
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\\build_desktop.ps1 -Install",
+        "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
         "problemMatcher": []
       },
       {

@@ -16,12 +16,69 @@ Open `index.html` in a browser and press **Start**. Keep the tab open (it can be
 in the background). Settings (interval, tone, volume, voice) are saved in the
 browser.
 
+## Desktop app (Windows)
+
+Build and install it with the **Build and install desktop app** task, or:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build_desktop.ps1 -Install
+```
+
+The script downloads a pinned Electron release (no Node needed; checksums are
+verified), builds `build\Posture Check\`, installs it to
+`%LOCALAPPDATA%\Programs\Posture Check` and adds Start menu and desktop
+shortcuts. The install needs no admin rights and takes about 310 MB.
+
+The desktop app works like the web page, but:
+
+- it uses the camera without asking;
+- it can make sound without a click;
+- closing the window keeps it running in the tray. Right-click the tray icon to
+  quit or to turn on **Start when I sign in**;
+- a stand request brings the window back up without taking the keyboard.
+
+Its settings are separate from the browser's, so calibrate again in the app.
+Remove it from Settings > Apps > Installed apps; that also deletes its
+settings. Run the script again after changing `index.html` to update the app.
+The shell is in `desktop/`.
+
+## Camera watch
+
+Turn on the camera, sit tall with your head and both shoulders in view, and
+press **Calibrate**. The app checks your posture about once a second and warns
+you when you stay slouched, leaned in toward the screen or tilted for longer
+than the "Warn me after" time. The warning says what is off ("You're leaning in
+toward the screen…"), using your tone, voice and notification settings. Adjust
+**Sensitivity** if it nags too much or too little, and recalibrate whenever you
+move your chair or camera.
+
+Pose detection is MediaPipe Pose Landmarker, running in the page. Video frames
+never leave your computer; the library (`@mediapipe/tasks-vision`, pinned to
+1.3.0) and the model (about 20 MB in all) are downloaded from a CDN the first
+time you turn the camera on, so that step needs an internet connection. It keeps
+working while the tab is in the background or the window is minimized.
+
+## Stand-up reminders
+
+With **Ask me to stand up at each reminder** on (the default), each interval
+reminder asks you to stand, and the next countdown only starts once you have.
+Until then it repeats the request every minute. With Camera watch on, the app
+sees you stand: your shoulders rise by more than about a third of their width
+for 3 seconds, or you leave the picture for 10 seconds. Without the camera you
+press **I stood up**. Posture warnings pause while a stand request is open.
+
 ## Voices
 
-`voices.js` holds pre-recorded clips of each line in `phrases.txt`, spoken by
-Microsoft neural voices (Ava, Emma, Andrew, Sonia, Natasha). To change the
-phrases or voices, edit `phrases.txt` (or `VOICES` in `tools/make_voices.py`) and
-regenerate:
+`voices.js` holds pre-recorded clips spoken by Microsoft neural voices (Ava,
+Emma, Andrew, Sonia, Natasha) of:
+
+- `phrases.txt`: posture reminders (interval reminders with standing turned off)
+- `stand_phrases.txt`: stand-up requests
+- `issue_phrases.txt`: what the camera saw was off, as `key: text`
+  (keys `slouch`, `lean`, `stilt`, `htilt`)
+
+To change the phrases or voices, edit those files (or `VOICES` in
+`tools/make_voices.py`) and regenerate:
 
 ```powershell
 python -m venv .venv

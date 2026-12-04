@@ -1,0 +1,4 @@
+slouch: You're slouching. Sit tall and lift your head.
+lean: You're leaning in toward the screen. Sit back and let the chair hold you.
+stilt: Your shoulders are uneven. Level them and let them relax.
+htilt: Your head is tilted. Bring it back to centre.

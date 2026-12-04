@@ -1,0 +1,8 @@
+{
+  "name": "posture-check",
+  "productName": "Posture Check",
+  "version": "1.0.0",
+  "description": "Gentle posture and stand-up reminders",
+  "main": "main.js",
+  "private": true
+}
