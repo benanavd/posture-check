@@ -125,8 +125,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
           <select id="voice"></select>
           <label for="rate">Speaking pace</label>
           <input type="range" id="rate" min="0.6" max="1.2" step="0.05">
-          <label for="phrases">Phrases (one per line, picked at random)</label>
-          <textarea id="phrases"></textarea>
+          <div id="phraseBox">
+            <label for="phrases">Phrases (one per line, picked at random)</label>
+            <textarea id="phrases"></textarea>
+          </div>
+          <p class="hint" id="packHint"></p>
         </div>
         <label class="tog"><input type="checkbox" id="notify"> Also show a desktop notification</label>
         <p class="hint" id="notifyHint"></p>
@@ -145,6 +148,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     </div>
   </div>
 </main>
+<script src="voices.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -188,24 +192,45 @@ function tone(kind){
   return 1500;
 }
 // ---------- voice ----------
+// Recorded neural voices come from voices.js (window.VOICE_PACK); system voices are a fallback.
+const PACK=window.VOICE_PACK&&window.VOICE_PACK.voices&&window.VOICE_PACK.voices.length?window.VOICE_PACK:null;
 const synth=window.speechSynthesis;
+const isPack=()=>!!PACK&&String(S.voice).startsWith('pack:');
+let clip=null;
+function opt(value,text){const o=document.createElement('option');o.value=value;o.textContent=text;return o}
 function loadVoices(){
-  if(!synth)return;const vs=synth.getVoices();if(!vs.length)return;
-  const pref=v=>(/natural|neural|online/i.test(v.name)?0:1)+(/^en/i.test(v.lang)?0:2);
-  const sorted=[...vs].sort((a,b)=>pref(a)-pref(b)||a.name.localeCompare(b.name));
-  const sel=$('voice');sel.innerHTML='';
-  for(const v of sorted){const o=document.createElement('option');o.value=v.name;o.textContent=`${v.name} (${v.lang})`;sel.append(o)}
-  if(!S.voice||!sorted.some(v=>v.name===S.voice))S.voice=sorted[0].name;
-  sel.value=S.voice;
+  const sel=$('voice');sel.innerHTML='';const vals=[];
+  if(PACK){const g=document.createElement('optgroup');g.label='Natural voices';for(const v of PACK.voices){g.append(opt('pack:'+v.id,v.label));vals.push('pack:'+v.id)}sel.append(g)}
+  const vs=synth?synth.getVoices():[];
+  if(vs.length){
+    const pref=v=>(/natural|neural|online/i.test(v.name)?0:1)+(/^en/i.test(v.lang)?0:2);
+    const g=document.createElement('optgroup');g.label='System voices (use your own phrases)';
+    for(const v of [...vs].sort((a,b)=>pref(a)-pref(b)||a.name.localeCompare(b.name))){g.append(opt('sys:'+v.name,`${v.name} (${v.lang})`));vals.push('sys:'+v.name)}
+    sel.append(g);
+  }
+  if(!vals.includes(S.voice)&&vals.length)S.voice=vals[0];
+  sel.value=S.voice;voiceUI();
 }
-if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
-function say(text){
-  if(!synth||!S.speak)return;
-  try{synth.cancel();const u=new SpeechSynthesisUtterance(text);const v=synth.getVoices().find(v=>v.name===S.voice);if(v)u.voice=v;u.rate=S.rate;u.pitch=1;u.volume=Math.min(1,S.vol+0.25);synth.speak(u)}catch(e){}
+function voiceUI(){
+  const p=isPack();$('phraseBox').hidden=p;
+  $('packHint').textContent=p?`Says one of ${PACK.phrases.length} recorded phrases. To change them, edit phrases.txt and run tools/make_voices.py.`:'';
 }
-function phrase(){const p=S.phrases.split('\n').map(s=>s.trim()).filter(Boolean);return p.length?p[Math.floor(Math.random()*p.length)]:DEF_PHRASES[0]}
-
-function chimeAndSpeak(text){const ms=tone(S.sound);setTimeout(()=>say(text),S.sound==='bowl'?1600:ms)}
+function stopVoice(){if(clip){clip.pause();clip=null}if(synth)synth.cancel()}
+function pick(){
+  if(isPack()){const i=Math.floor(Math.random()*PACK.phrases.length);return{text:PACK.phrases[i],i}}
+  const p=S.phrases.split('\n').map(s=>s.trim()).filter(Boolean);return{text:p.length?p[Math.floor(Math.random()*p.length)]:DEF_PHRASES[0]};
+}
+function say(ph){
+  if(!S.speak)return;stopVoice();
+  if(isPack()&&ph.i!==undefined){
+    const v=PACK.voices.find(v=>'pack:'+v.id===S.voice);if(!v)return;
+    clip=new Audio(v.clips[ph.i]);clip.volume=Math.min(1,S.vol+0.25);clip.playbackRate=Math.min(1.1,Math.max(0.85,S.rate+0.1));
+    clip.play().catch(()=>{});return;
+  }
+  if(!synth)return;
+  try{const u=new SpeechSynthesisUtterance(ph.text);const v=synth.getVoices().find(v=>'sys:'+v.name===S.voice);if(v)u.voice=v;u.rate=S.rate;u.volume=Math.min(1,S.vol+0.25);synth.speak(u)}catch(e){}
+}
+function chimeAndSpeak(ph){const ms=tone(S.sound);setTimeout(()=>say(ph),S.sound==='bowl'?1600:ms)}
 
 // ---------- timer ----------
 let target=null,remain=S.mins*60000,running=false,tick=null,snoozed=false;
@@ -227,18 +252,18 @@ function start(){ac();running=true;target=Date.now()+remain;clearInterval(tick);
 function pause(){running=false;remain=Math.max(0,target-Date.now());clearInterval(tick);render()}
 function reset(){running=false;snoozed=false;clearInterval(tick);remain=S.mins*60000;$('alert').classList.remove('on');render()}
 function fire(){
-  const text=phrase();
+  const ph=pick(),text=ph.text;
   $('alertMsg').textContent=text;$('alert').classList.add('on');
   $('ring').classList.remove('glow');void $('ring').offsetWidth;$('ring').classList.add('glow');
-  chimeAndSpeak(text);
+  chimeAndSpeak(ph);
   if(S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('Posture check',{body:text,silent:true})}catch(e){}}
   snoozed=false;target=Date.now()+S.mins*60000;
 }
 $('start').onclick=()=>running?pause():start();
 $('reset').onclick=reset;
-$('test').onclick=()=>{ac();chimeAndSpeak(phrase())};
-$('done').onclick=()=>{bump();$('alert').classList.remove('on');if(synth)synth.cancel()};
-$('snooze').onclick=()=>{$('alert').classList.remove('on');if(synth)synth.cancel();snoozed=true;remain=5*60000;start()};
+$('test').onclick=()=>{ac();chimeAndSpeak(pick())};
+$('done').onclick=()=>{bump();$('alert').classList.remove('on');stopVoice()};
+$('snooze').onclick=()=>{$('alert').classList.remove('on');stopVoice();snoozed=true;remain=5*60000;start()};
 
 // ---------- settings ----------
 const PRESETS=[10,15,20,30,45,60];
@@ -249,7 +274,7 @@ $('mins').onchange=e=>setMins(e.target.value);
 $('sound').onchange=e=>{S.sound=e.target.value;save()};
 $('vol').oninput=e=>{S.vol=+e.target.value;save()};
 $('speak').onchange=e=>{S.speak=e.target.checked;save();$('voiceBox').hidden=!S.speak};
-$('voice').onchange=e=>{S.voice=e.target.value;save()};
+$('voice').onchange=e=>{S.voice=e.target.value;save();voiceUI()};
 $('rate').oninput=e=>{S.rate=+e.target.value;save()};
 $('phrases').oninput=e=>{S.phrases=e.target.value;save()};
 function notifyHint(){
@@ -264,7 +289,8 @@ $('notify').onchange=async e=>{
 };
 $('mins').value=S.mins;$('sound').value=S.sound;$('vol').value=S.vol;$('speak').checked=S.speak;$('rate').value=S.rate;$('phrases').value=S.phrases;$('notify').checked=S.notify;
 $('voiceBox').hidden=!S.speak;
-if(!synth){$('speak').disabled=true;$('voiceBox').hidden=true}
+loadVoices();if(synth)synth.onvoiceschanged=loadVoices;
+if(!synth&&!PACK){$('speak').disabled=true;$('voiceBox').hidden=true}
 drawPresets();notifyHint();stats();reset();
 document.addEventListener('visibilitychange',loop);
 }
