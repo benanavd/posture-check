@@ -1,8 +1,9 @@
 {
   "folders": [
-    { "name": "posture", "path": "." }
+    { "path": "." }
   ],
   "settings": {
+    "git.openRepositoryInParentFolders": "never",
     "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
     "files.exclude": { "**/.venv": true, "**/__pycache__": true },
     "search.exclude": { "voices.js": true },
@@ -37,6 +38,9 @@
     ]
   },
   "extensions": {
-    "recommendations": ["ms-python.python"]
+    "recommendations": [
+      "ms-python.python",
+      "anthropic.claude-code"
+    ]
   }
 }
