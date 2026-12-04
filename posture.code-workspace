@@ -1,0 +1,42 @@
+{
+  "folders": [
+    { "name": "posture", "path": "." }
+  ],
+  "settings": {
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+    "files.exclude": { "**/.venv": true, "**/__pycache__": true },
+    "search.exclude": { "voices.js": true },
+    "files.readonlyInclude": { "voices.js": true }
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "Open app in browser",
+        "type": "shell",
+        "command": "Start-Process '${workspaceFolder}\\index.html'",
+        "options": { "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+        "problemMatcher": []
+      },
+      {
+        "label": "Regenerate voices",
+        "detail": "Re-record phrases.txt with the neural voices into voices.js",
+        "type": "shell",
+        "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+        "args": ["tools\\make_voices.py"],
+        "options": { "cwd": "${workspaceFolder}" },
+        "problemMatcher": []
+      },
+      {
+        "label": "Set up voice tools (.venv)",
+        "type": "shell",
+        "command": "python -m venv .venv; .venv\\Scripts\\python.exe -m pip install edge-tts",
+        "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-Command"] } },
+        "problemMatcher": []
+      }
+    ]
+  },
+  "extensions": {
+    "recommendations": ["ms-python.python"]
+  }
+}

@@ -4,6 +4,12 @@ A gentle posture reminder. Every X minutes (configurable) it plays a soft tone
 (singing bowl, wind chime or marimba) and a natural-sounding voice reminds you
 to check your posture.
 
+## Workspace
+
+Open `posture.code-workspace` in VS Code (File > Open Workspace from File, or
+`code posture.code-workspace`). It includes tasks (Terminal > Run Task):
+**Open app in browser**, **Regenerate voices**, and **Set up voice tools (.venv)**.
+
 ## Run
 
 Open `index.html` in a browser and press **Start**. Keep the tab open (it can be
