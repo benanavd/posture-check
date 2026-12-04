@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Posture Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, kind, unhurried — a meditation bell, not an alarm.
+   IDEA: a singing bowl on a desk that rings every few minutes.
+   PICTURE: a large countdown ring with a gently upright spine figure at its centre.
+   COLOUR and TYPE: deep evening teal field, ivory ink, peach glow accent; Fraunces + Nunito Sans.
+   LAYOUT: modest title, ring as the hero, controls in one calm column beneath / beside. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9f1f0,#0d2b36);--panel:light-dark(#ffffff,#123845);--ink:light-dark(#10303b,#f3ede4);
+  --soft:light-dark(#4d6b73,#a9bfc2);--line:light-dark(#cfdedd,#235060);--acc:#ff9f73;--acc2:light-dark(#1d6f78,#7fd1c8);--track:light-dark(#d4e3e2,#1c4655)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1180px;margin:0 auto}
+h1{font:600 clamp(32px,5vw,46px)/1.05 Fraunces,Georgia,serif;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--soft);margin:0 0 28px;max-width:60ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:800px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;align-items:center;gap:18px}
+.ring{position:relative;width:min(100%,380px);aspect-ratio:1}
+.ring svg{position:absolute;inset:0;width:100%;height:100%}
+.ring .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.time{font:600 clamp(44px,9vw,68px)/1 Fraunces,Georgia,serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.state{color:var(--soft);font-size:15px;margin-top:6px}
+#prog{transition:stroke-dashoffset .9s linear}
+.glow{animation:glow 2.4s ease-in-out 3}
+@keyframes glow{50%{filter:drop-shadow(0 0 22px var(--acc))}}
+@media(prefers-reduced-motion:reduce){#prog{transition:none}.glow{animation:none}}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+.btn{min-height:46px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:700}
+.btn.main{background:var(--acc);border-color:var(--acc);color:#2a1408}
+.btn:hover{border-color:var(--acc2)}
+:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.stats{color:var(--soft);font-size:15px;text-align:center}
+.alert{display:none;width:100%;background:light-dark(#fff1e9,#3a2a22);border:1px solid var(--acc);border-radius:18px;padding:16px 18px;text-align:center}
+.alert.on{display:block}
+.alert p{margin:0 0 12px;font:500 20px/1.3 Fraunces,Georgia,serif}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px clamp(16px,3vw,26px);margin-bottom:18px}
+.card h2{font:600 20px/1.2 Fraunces,Georgia,serif;margin:0 0 14px}
+label{display:block;font-weight:700;font-size:15px;margin:14px 0 6px}
+label:first-of-type{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--acc2);border-color:var(--acc2);color:var(--panel);font-weight:700}
+.num{display:flex;align-items:center;gap:10px}
+.num input{width:110px}
+input[type=number],select,textarea{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 12px;width:100%;color:var(--ink);font:16px/1.4 "Nunito Sans",system-ui,sans-serif}
+textarea{min-height:110px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.tog{display:flex;align-items:center;gap:10px;font-weight:600;margin:14px 0 0;cursor:pointer}
+.tog input{width:22px;height:22px;accent-color:var(--acc)}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+.tips{margin:0;padding-left:20px;color:var(--soft)}
+.tips li{margin:4px 0}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Posture check</h1>
+  <p class="sub">A gentle bell, and if you like a soft voice, every few minutes. Keep this tab open; it works in the background.</p>
+  <div class="grid">
+    <section class="stage" aria-label="Timer">
+      <div class="ring" id="ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="88" fill="none" stroke="var(--track)" stroke-width="9"/>
+          <circle id="prog" cx="100" cy="100" r="88" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="552.92" stroke-dashoffset="0"/>
+          <g opacity=".18" fill="var(--acc2)">
+            <circle cx="100" cy="46" r="7"/>
+            <g id="spine"></g>
+          </g>
+        </svg>
+        <div class="mid">
+          <div class="time" id="time">20:00</div>
+          <div class="state" id="state">Ready when you are</div>
+        </div>
+      </div>
+      <div class="alert" id="alert" role="alert">
+        <p id="alertMsg">Time to check your posture.</p>
+        <div class="row">
+          <button class="btn main" id="done">Done, I'm upright</button>
+          <button class="btn" id="snooze">Snooze 5 min</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn main" id="start">Start</button>
+        <button class="btn" id="reset">Reset</button>
+        <button class="btn" id="test">Preview sound</button>
+      </div>
+      <div class="stats" id="stats">0 check-ins today</div>
+    </section>
+
+    <div>
+      <section class="card">
+        <h2>Interval</h2>
+        <label>Remind me every</label>
+        <div class="chips" id="presets"></div>
+        <div class="num" style="margin-top:12px">
+          <input type="number" id="mins" min="1" max="240" step="1" aria-label="Custom minutes">
+          <span>minutes</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Sound</h2>
+        <label for="sound">Tone</label>
+        <select id="sound">
+          <option value="bowl">Singing bowl</option>
+          <option value="chime">Wind chime</option>
+          <option value="marimba">Soft marimba</option>
+          <option value="none">No tone</option>
+        </select>
+        <label for="vol">Volume</label>
+        <input type="range" id="vol" min="0" max="1" step="0.05">
+        <label class="tog"><input type="checkbox" id="speak"> Speak a reminder after the tone</label>
+        <div id="voiceBox">
+          <label for="voice">Voice</label>
+          <select id="voice"></select>
+          <label for="rate">Speaking pace</label>
+          <input type="range" id="rate" min="0.6" max="1.2" step="0.05">
+          <label for="phrases">Phrases (one per line, picked at random)</label>
+          <textarea id="phrases"></textarea>
+        </div>
+        <label class="tog"><input type="checkbox" id="notify"> Also show a desktop notification</label>
+        <p class="hint" id="notifyHint"></p>
+      </section>
+
+      <section class="card">
+        <h2>A quick posture check</h2>
+        <ul class="tips">
+          <li>Feet flat, knees about level with hips.</li>
+          <li>Sit back; let the chair support your lower back.</li>
+          <li>Shoulders down and relaxed, ears over shoulders.</li>
+          <li>Screen top at or just below eye level.</li>
+          <li>Take one slow breath and roll your shoulders back.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const DEF_PHRASES=["Hey, gentle reminder. Check your posture.","Time to sit tall. Shoulders back, and breathe.","Take a moment. Relax your shoulders and lift your head.","Posture check. Feet flat, back supported.","Let's reset. Sit up, soften your shoulders, and take a slow breath."];
+const store={get(k,d){try{const v=localStorage.getItem('pc_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('pc_'+k,JSON.stringify(v))}catch(e){}}};
+const S={mins:store.get('mins',20),sound:store.get('sound','bowl'),vol:store.get('vol',0.6),speak:store.get('speak',true),voice:store.get('voice',''),rate:store.get('rate',0.9),phrases:store.get('phrases',DEF_PHRASES.join('\n')),notify:store.get('notify',false)};
+const save=()=>{for(const k in S)store.set(k,S[k])};
+
+// spine figure: stacked vertebrae
+$('spine').innerHTML=Array.from({length:9},(_,i)=>`<rect x="${94-(i%3===1?1:0)}" y="${60+i*10}" width="${12+(i%3===1?2:0)}" height="7" rx="3.5"/>`).join('');
+
+// ---------- audio ----------
+let ctx;
+function ac(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;ctx=new C()}if(ctx.state==='suspended')ctx.resume();return ctx}
+function partial(c,out,freq,t,amp,decay,type='sine'){
+  const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+decay);
+  o.connect(g).connect(out);o.start(t);o.stop(t+decay+0.05);
+}
+function master(c){
+  const g=c.createGain();g.gain.value=S.vol;
+  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5200;
+  // soft room: short feedback delay
+  const d=c.createDelay();d.delayTime.value=0.19;const fb=c.createGain();fb.gain.value=0.28;const wet=c.createGain();wet.gain.value=0.22;
+  lp.connect(g);lp.connect(d);d.connect(fb).connect(d);d.connect(wet).connect(g);g.connect(c.destination);return lp;
+}
+function tone(kind){
+  if(kind==='none')return 0;
+  const c=ac(),out=master(c),t=c.currentTime+0.05;
+  if(kind==='bowl'){
+    const f=196;
+    [[1,.5,7.5],[1.004,.25,7],[2.76,.22,5],[2.765,.1,4.5],[5.4,.09,3],[8.93,.04,1.8]].forEach(([m,a,d])=>partial(c,out,f*m,t,a,d));
+    partial(c,out,f,t+3.2,.22,6);partial(c,out,f*2.76,t+3.2,.1,4);
+    return 4200;
+  }
+  if(kind==='chime'){
+    [784,988,1175,1568,1319].forEach((f,i)=>{const tt=t+i*0.32+(i%2)*0.05;partial(c,out,f,tt,.22,3.2);partial(c,out,f*2.01,tt,.05,1.4,'triangle')});
+    return 2600;
+  }
+  [523.25,659.25,783.99,1046.5].forEach((f,i)=>{const tt=t+i*0.22;partial(c,out,f,tt,.45,1.1);partial(c,out,f*4,tt,.06,.25)});
+  return 1500;
+}
+// ---------- voice ----------
+const synth=window.speechSynthesis;
+function loadVoices(){
+  if(!synth)return;const vs=synth.getVoices();if(!vs.length)return;
+  const pref=v=>(/natural|neural|online/i.test(v.name)?0:1)+(/^en/i.test(v.lang)?0:2);
+  const sorted=[...vs].sort((a,b)=>pref(a)-pref(b)||a.name.localeCompare(b.name));
+  const sel=$('voice');sel.innerHTML='';
+  for(const v of sorted){const o=document.createElement('option');o.value=v.name;o.textContent=`${v.name} (${v.lang})`;sel.append(o)}
+  if(!S.voice||!sorted.some(v=>v.name===S.voice))S.voice=sorted[0].name;
+  sel.value=S.voice;
+}
+if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
+function say(text){
+  if(!synth||!S.speak)return;
+  try{synth.cancel();const u=new SpeechSynthesisUtterance(text);const v=synth.getVoices().find(v=>v.name===S.voice);if(v)u.voice=v;u.rate=S.rate;u.pitch=1;u.volume=Math.min(1,S.vol+0.25);synth.speak(u)}catch(e){}
+}
+function phrase(){const p=S.phrases.split('\n').map(s=>s.trim()).filter(Boolean);return p.length?p[Math.floor(Math.random()*p.length)]:DEF_PHRASES[0]}
+
+function chimeAndSpeak(text){const ms=tone(S.sound);setTimeout(()=>say(text),S.sound==='bowl'?1600:ms)}
+
+// ---------- timer ----------
+let target=null,remain=S.mins*60000,running=false,tick=null,snoozed=false;
+const C=552.92;
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`};
+function stats(){const s=store.get('stats',{});const n=s[today()]||0;$('stats').textContent=`${n} check-in${n===1?'':'s'} today`}
+function bump(){const s=store.get('stats',{});const k=today();store.set('stats',{[k]:(s[k]||0)+1});stats()}
+function render(){
+  const left=running?target-Date.now():remain;const total=(snoozed?5:S.mins)*60000;
+  $('time').textContent=fmt(left);
+  $('prog').style.strokeDashoffset=String(C*(1-Math.max(0,left)/total));
+  $('start').textContent=running?'Pause':(remain<total?'Resume':'Start');
+  $('state').textContent=running?(snoozed?'Snoozing':`Every ${S.mins} min`):(remain<total?'Paused':'Ready when you are');
+  document.title=running?`${fmt(left)} · Posture`:'Posture Check';
+}
+function loop(){if(!running)return;if(Date.now()>=target)fire();render()}
+function start(){ac();running=true;target=Date.now()+remain;clearInterval(tick);tick=setInterval(loop,500);render()}
+function pause(){running=false;remain=Math.max(0,target-Date.now());clearInterval(tick);render()}
+function reset(){running=false;snoozed=false;clearInterval(tick);remain=S.mins*60000;$('alert').classList.remove('on');render()}
+function fire(){
+  const text=phrase();
+  $('alertMsg').textContent=text;$('alert').classList.add('on');
+  $('ring').classList.remove('glow');void $('ring').offsetWidth;$('ring').classList.add('glow');
+  chimeAndSpeak(text);
+  if(S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('Posture check',{body:text,silent:true})}catch(e){}}
+  snoozed=false;target=Date.now()+S.mins*60000;
+}
+$('start').onclick=()=>running?pause():start();
+$('reset').onclick=reset;
+$('test').onclick=()=>{ac();chimeAndSpeak(phrase())};
+$('done').onclick=()=>{bump();$('alert').classList.remove('on');if(synth)synth.cancel()};
+$('snooze').onclick=()=>{$('alert').classList.remove('on');if(synth)synth.cancel();snoozed=true;remain=5*60000;start()};
+
+// ---------- settings ----------
+const PRESETS=[10,15,20,30,45,60];
+function drawPresets(){$('presets').innerHTML=PRESETS.map(m=>`<button class="chip" data-m="${m}" aria-pressed="${m===S.mins}">${m} min</button>`).join('')}
+function setMins(m){m=Math.round(Math.min(240,Math.max(1,+m||20)));S.mins=m;save();$('mins').value=m;drawPresets();if(!running)reset();else{target=Date.now()+m*60000;render()}}
+$('presets').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setMins(b.dataset.m)};
+$('mins').onchange=e=>setMins(e.target.value);
+$('sound').onchange=e=>{S.sound=e.target.value;save()};
+$('vol').oninput=e=>{S.vol=+e.target.value;save()};
+$('speak').onchange=e=>{S.speak=e.target.checked;save();$('voiceBox').hidden=!S.speak};
+$('voice').onchange=e=>{S.voice=e.target.value;save()};
+$('rate').oninput=e=>{S.rate=+e.target.value;save()};
+$('phrases').oninput=e=>{S.phrases=e.target.value;save()};
+function notifyHint(){
+  const h=$('notifyHint');
+  if(!('Notification' in window)){h.textContent='Notifications are not available here.';return}
+  h.textContent=S.notify?(Notification.permission==='granted'?'Notifications are on.':Notification.permission==='denied'?'Notifications are blocked in this browser view; the bell and voice still work.':''):'';
+}
+$('notify').onchange=async e=>{
+  S.notify=e.target.checked;save();
+  if(S.notify&&'Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(err){}}
+  notifyHint();
+};
+$('mins').value=S.mins;$('sound').value=S.sound;$('vol').value=S.vol;$('speak').checked=S.speak;$('rate').value=S.rate;$('phrases').value=S.phrases;$('notify').checked=S.notify;
+$('voiceBox').hidden=!S.speak;
+if(!synth){$('speak').disabled=true;$('voiceBox').hidden=true}
+drawPresets();notifyHint();stats();reset();
+document.addEventListener('visibilitychange',loop);
+}
+</script>
+</body>
+</html>
