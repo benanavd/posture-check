@@ -12,7 +12,8 @@ Open `posture.code-workspace` in VS Code (File > Open Workspace from File, or
 
 ## Run
 
-Open `index.html` in a browser and press **Start**. Keep the tab open (it can be
+Use it online at https://benanavd.github.io/posture-check/, or open
+`index.html` in a browser, and press **Start**. Keep the tab open (it can be
 in the background). Settings (interval, tone, volume, voice) are saved in the
 browser.
 
@@ -88,5 +89,3 @@ python -m venv .venv
 
 Only the phrase text is sent to Microsoft's speech service. The app also lists
 your installed system voices, which can speak custom phrases typed in the app.
-
-Published copy: https://claude.ai/artifact/AySyVWnuD8Yz4VMRPmb6ah
