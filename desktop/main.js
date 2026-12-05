@@ -3,12 +3,16 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, session, shell, nativeImage } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { spawn } = require('child_process');
 
 const APP_ID = 'com.posturecheck.desktop';
 const NAME = 'Posture Check';
 const PAGE = pathToFileURL(path.join(__dirname, 'index.html')).href;
 
 app.setName(NAME);
+// For testing: a separate settings folder, and a stand-in for the speaker-volume helper.
+if (process.env.POSTURE_PROFILE) app.setPath('userData', process.env.POSTURE_PROFILE);
+const VOLUME_SCRIPT = process.env.POSTURE_VOLUME_SCRIPT || path.join(__dirname, 'volume.ps1');
 app.setAppUserModelId(APP_ID); // Windows ties notifications to this id (and to the Start menu shortcut)
 
 // Reminders, camera checks and voices must keep running while the window is hidden.
@@ -116,11 +120,20 @@ function run() {
     tray.on('click', showWindow);
     win.on('page-title-updated', (_e, title) => tray.setToolTip(title)); // e.g. "12:34 · Posture"
 
-    // The page reports each alert. A stand request or interval reminder brings the
-    // window up (without taking the keyboard) so its buttons are within reach.
-    ipcMain.on('alert', (e, from) => {
+    // The page reports each alert. With popup set (pop-ups chosen, or the sound is off)
+    // the window comes to the front and stays on top until the alert is dealt with,
+    // then goes back to where it was. Otherwise a stand request or interval reminder
+    // still brings the window up, without taking the keyboard, so its buttons are in reach.
+    let popped = null; // how the window was before it popped up
+    ipcMain.on('alert', (e, from, popup) => {
       if (!win || e.sender !== win.webContents) return;
-      if (from === 'stand' || from === 'timer') {
+      if (popup) {
+        if (!popped) popped = { hidden: !win.isVisible(), minimized: win.isMinimized() };
+        if (win.isMinimized()) win.restore();
+        win.setAlwaysOnTop(true, 'pop-up-menu');
+        win.show(); win.moveTop(); win.focus();
+        win.webContents.send('popped');
+      } else if (from === 'stand' || from === 'timer') {
         if (win.isMinimized()) win.restore();
         if (!win.isVisible() || !win.isFocused()) win.showInactive();
         win.flashFrame(true);
@@ -128,7 +141,32 @@ function run() {
         win.flashFrame(true);
       }
     });
+    ipcMain.on('alert-done', (e) => {
+      if (!win || e.sender !== win.webContents || !popped) return;
+      const was = popped; popped = null;
+      win.setAlwaysOnTop(false);
+      if (was.hidden) win.hide(); else if (was.minimized) win.minimize();
+    });
     win.on('focus', () => win.flashFrame(false));
+
+    // Watch the speaker so alerts can pop up when they can't be heard.
+    const sound = { silent: false, muted: false, volume: 1, none: false };
+    const sendSound = () => win && !win.isDestroyed() && win.webContents.send('sound', sound);
+    ipcMain.on('sound?', (e) => { if (win && e.sender === win.webContents) sendSound(); });
+    const helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', VOLUME_SCRIPT, '-ParentId', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    let buf = '';
+    helper.stdout.on('data', (d) => {
+      buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop();
+      const last = lines.filter(Boolean).pop(); if (!last) return;
+      const [m, v] = last.trim().split(/\s+/);
+      const next = { none: m === 'none', muted: m === 'True', volume: +v || 0 };
+      next.silent = next.none || next.muted || next.volume < 0.02;
+      if (next.silent !== sound.silent || next.muted !== sound.muted || next.none !== sound.none ||
+          Math.abs(next.volume - sound.volume) >= 0.01) { Object.assign(sound, next); sendSound(); }
+    });
+    helper.on('error', () => {});
+    app.on('will-quit', () => { try { helper.kill(); } catch {} });
   });
 
   app.on('before-quit', () => { quitting = true; });

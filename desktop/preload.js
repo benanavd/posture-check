@@ -1,6 +1,10 @@
 // The only bridge between the page and the desktop shell: the page reports alerts
-// so a stand request can bring the window up while it is hidden in the tray.
+// (and when they're dealt with) so the window can pop up, and hears whether the
+// computer's sound is muted.
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('postureDesktop', {
-  alert: (from) => ipcRenderer.send('alert', String(from)),
+  alert: (from, popup) => ipcRenderer.send('alert', String(from), !!popup),
+  alertDone: () => ipcRenderer.send('alert-done'),
+  onSound: (cb) => { ipcRenderer.on('sound', (_e, s) => cb({ ...s })); ipcRenderer.send('sound?'); },
+  onPopped: (cb) => ipcRenderer.on('popped', () => cb()),
 });

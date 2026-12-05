@@ -36,7 +36,13 @@ The desktop app works like the web page, but:
 - it can make sound without a click;
 - closing the window keeps it running in the tray. Right-click the tray icon to
   quit or to turn on **Start when I sign in**;
-- a stand request brings the window back up without taking the keyboard.
+- a stand request brings the window back up without taking the keyboard;
+- with **Pop up this window when it's time to stand or my posture is off**
+  ticked, a stand request or posture warning brings the window to the front,
+  on top of everything, with the camera view showing. It goes back where it
+  was once you've dealt with it. It pops up like this anyway when your
+  computer's sound is muted or the volume is at zero, so you'd otherwise miss
+  it. `desktop/volume.ps1` checks the speaker every 2 seconds.
 
 Its settings are separate from the browser's, so calibrate again in the app.
 Remove it from Settings > Apps > Installed apps; that also deletes its

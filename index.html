@@ -58,6 +58,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .tog{display:flex;align-items:center;gap:10px;font-weight:600;margin:14px 0 0;cursor:pointer}
 .tog input{width:22px;height:22px;accent-color:var(--acc)}
 .hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+.hint.warn{color:var(--ink);font-weight:600}
 .tips{margin:0;padding-left:20px;color:var(--soft)}
 .tips li{margin:4px 0}
 .cam{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3;margin-bottom:12px}
@@ -317,14 +318,19 @@ function stopLoop(){if(tick)tick();tick=null}
 function pause(){if(stand.pending||away.on){endStand();running=false;remain=S.mins*60000;stopLoop();render();return}running=false;remain=Math.max(0,target-Date.now());stopLoop();render()}
 function reset(){endStand();running=false;snoozed=false;stopLoop();remain=S.mins*60000;$('alert').classList.remove('on');render()}
 let alertFrom='timer';
+// Desktop app: alerts can pop the window up over everything else, when you've chosen that or when
+// your computer's sound is muted (so you wouldn't hear the bell or voice).
+const desk=window.postureDesktop||null;
+let sysSound={silent:false,muted:false,none:false,volume:1};
+const wantPopup=()=>S.notify||sysSound.silent;
 function showAlert(from,text){
   clearTimeout(stand.hideTimer);
   alertFrom=from;$('alertMsg').textContent=text;$('alert').classList.add('on');
   $('alertBtns').hidden=from==='stood';
   $('done').textContent=from==='stand'?(stand.viaCam?'Skip this time':'I stood up'):"Done, I'm upright";
   $('ring').classList.remove('glow');void $('ring').offsetWidth;$('ring').classList.add('glow');
-  if(from!=='stood'&&S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('Posture check',{body:text,silent:true})}catch(e){}}
-  if(window.postureDesktop)window.postureDesktop.alert(from); // desktop app: bring the window up from the tray
+  if(desk)desk.alert(from,from!=='stood'&&wantPopup());
+  else if(from!=='stood'&&S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('Posture check',{body:text,silent:true})}catch(e){}}
 }
 function fire(){
   snoozed=false;
@@ -377,18 +383,30 @@ $('rate').oninput=e=>{S.rate=+e.target.value;save()};
 $('phrases').oninput=e=>{S.phrases=e.target.value;save()};
 function notifyHint(){
   const h=$('notifyHint');
+  if(desk){
+    const off=sysSound.none?'No speaker is connected':sysSound.muted?'Your computer’s sound is muted':sysSound.silent?'Your computer’s volume is at zero':'';
+    h.textContent=off?`${off}, so alerts will pop up this window anyway.`:S.notify?'Alerts will pop up this window over whatever you’re doing until you deal with them.':'If your computer’s sound is muted, alerts pop up this window anyway.';
+    h.classList.toggle('warn',!!off);return;
+  }
   if(!('Notification' in window)){h.textContent='Notifications are not available here.';return}
   h.textContent=S.notify?(Notification.permission==='granted'?'Notifications are on.':Notification.permission==='denied'?'Notifications are blocked in this browser view; the bell and voice still work.':''):'';
 }
 $('notify').onchange=async e=>{
   S.notify=e.target.checked;save();
-  if(S.notify&&'Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(err){}}
+  if(!desk&&S.notify&&'Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(err){}}
   notifyHint();
 };
 $('mins').value=S.mins;$('sound').value=S.sound;$('vol').value=S.vol;$('speak').checked=S.speak;$('rate').value=S.rate;$('phrases').value=S.phrases;$('notify').checked=S.notify;
 $('voiceBox').hidden=!S.speak;
 loadVoices();if(synth)synth.onvoiceschanged=loadVoices;
 if(!synth&&!PACK){$('speak').disabled=true;$('voiceBox').hidden=true}
+if(desk){
+  $('notify').parentNode.lastChild.textContent=' Pop up this window when it’s time to stand or my posture is off';
+  desk.onSound(s=>{sysSound=s;notifyHint()});
+  desk.onPopped(()=>window.scrollTo({top:0})); // the banner and the camera view are both near the top
+  // tell the app when the alert has been dealt with, so a popped-up window can go back where it was
+  new MutationObserver(()=>{if(!$('alert').classList.contains('on'))desk.alertDone()}).observe($('alert'),{attributes:true,attributeFilter:['class']});
+}
 drawPresets();notifyHint();stats();reset();
 document.addEventListener('visibilitychange',loop);
 
