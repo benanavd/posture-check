@@ -63,10 +63,20 @@ working while the tab is in the background or the window is minimized.
 
 With **Ask me to stand up at each reminder** on (the default), each interval
 reminder asks you to stand, and the next countdown only starts once you have.
-Until then it repeats the request every minute. With Camera watch on, the app
-sees you stand: your shoulders rise by more than about a third of their width
-for 3 seconds, or you leave the picture for 10 seconds. Without the camera you
-press **I stood up**. Posture warnings pause while a stand request is open.
+Until then it repeats the request every minute. Without the camera you press
+**I stood up**. Posture warnings pause while a stand request is open.
+
+With Camera watch on, the app notices whenever you get up, asked or not. It
+counts you as up when:
+
+- your shoulders rise by more than about a third of their width for
+  3 seconds; or
+- you leave the picture for 10 seconds.
+
+While you're up, the timer waits at a full interval and the posture check
+pauses. Once you've been back in your seat for 3 seconds, the countdown starts
+again from the full interval. Posture warnings resume 10 seconds later, giving
+you time to settle in. Each time you get up counts as a check-in.
 
 ## Voices
 

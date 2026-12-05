@@ -281,7 +281,10 @@ function chimeAndSpeak(ph){const ms=tone(S.sound);setTimeout(()=>say(ph),S.sound
 // ---------- timer ----------
 let target=null,remain=S.mins*60000,running=false,tick=null,snoozed=false;
 // A stand request holds the countdown until you've stood up (seen by the camera, or confirmed with the button).
-const stand={pending:false,viaCam:false,lastNag:0,upSince:0,goneSince:0,quietUntil:0,hideTimer:0};
+const stand={pending:false,viaCam:false,lastNag:0,quietUntil:0,hideTimer:0};
+// With the camera on, getting up (or leaving) holds the timer at a fresh interval and pauses the
+// posture check; both resume once you're back in your seat.
+const away={on:false,how:'',upSince:0,goneSince:0,backSince:0};
 const C=552.92;
 const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`};
@@ -292,6 +295,10 @@ function render(){
     $('time').textContent='Stand';$('prog').style.strokeDashoffset='0';$('start').textContent='Pause';
     $('state').textContent=`then the next ${S.mins} min starts`;document.title='Stand up · Posture';return;
   }
+  if(away.on&&running){
+    $('time').textContent=fmt(S.mins*60000);$('prog').style.strokeDashoffset='0';$('start').textContent='Pause';
+    $('state').textContent=away.how==='up'?'Paused while you’re up':'Paused while you’re away';document.title='Away · Posture';return;
+  }
   const left=running?target-Date.now():remain;const total=(snoozed?5:S.mins)*60000;
   $('time').textContent=fmt(left);
   $('prog').style.strokeDashoffset=String(C*(1-Math.max(0,left)/total));
@@ -301,12 +308,13 @@ function render(){
 }
 function loop(){
   if(!running)return;
+  if(away.on){render();return}
   if(stand.pending){if(Date.now()-stand.lastNag>=60000){stand.lastNag=Date.now();chimeAndSpeak(pickStand())}return}
   if(Date.now()>=target)fire();render();
 }
 function start(){ac();running=true;target=Date.now()+remain;stopLoop();tick=ticker(loop,500);render()}
 function stopLoop(){if(tick)tick();tick=null}
-function pause(){if(stand.pending){endStand();running=false;remain=S.mins*60000;stopLoop();render();return}running=false;remain=Math.max(0,target-Date.now());stopLoop();render()}
+function pause(){if(stand.pending||away.on){endStand();running=false;remain=S.mins*60000;stopLoop();render();return}running=false;remain=Math.max(0,target-Date.now());stopLoop();render()}
 function reset(){endStand();running=false;snoozed=false;stopLoop();remain=S.mins*60000;$('alert').classList.remove('on');render()}
 let alertFrom='timer';
 function showAlert(from,text){
@@ -315,7 +323,7 @@ function showAlert(from,text){
   $('alertBtns').hidden=from==='stood';
   $('done').textContent=from==='stand'?(stand.viaCam?'Skip this time':'I stood up'):"Done, I'm upright";
   $('ring').classList.remove('glow');void $('ring').offsetWidth;$('ring').classList.add('glow');
-  if(S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('Posture check',{body:text,silent:true})}catch(e){}}
+  if(from!=='stood'&&S.notify&&'Notification' in window&&Notification.permission==='granted'){try{new Notification('Posture check',{body:text,silent:true})}catch(e){}}
   if(window.postureDesktop)window.postureDesktop.alert(from); // desktop app: bring the window up from the tray
 }
 function fire(){
@@ -327,24 +335,25 @@ function fire(){
 const standText=()=>stand.viaCam?'Time to stand up for a moment. I\u2019ll see when you do.':'Time to stand up for a moment. Press \u201cI stood up\u201d when you have.';
 function askStand(){
   const now=Date.now();
-  Object.assign(stand,{pending:true,lastNag:now,upSince:0,goneSince:0,viaCam:camCanSeeStand()});
+  Object.assign(stand,{pending:true,lastNag:now,viaCam:camCanSeeStand()});
   showAlert('stand',standText());chimeAndSpeak(pickStand());render();
 }
 function endStand(){if(!stand.pending)return;stand.pending=false;if(alertFrom==='stand')$('alert').classList.remove('on')}
-function stoodUp(how){
+const minsText=()=>S.mins===1?'1 minute':`${S.mins} minutes`;
+function brief(text){showAlert('stood',text);stand.hideTimer=setTimeout(()=>{if(alertFrom==='stood')$('alert').classList.remove('on')},8000)}
+function stoodUp(){ // "I stood up" button, when the camera isn't watching
   if(!stand.pending)return;
   endStand();bump();stopVoice();
   stand.quietUntil=Date.now()+20000; // give you time to sit back down before posture warnings resume
   target=Date.now()+S.mins*60000;render();
-  showAlert('stood',how==='away'?`Welcome back. Next reminder in ${S.mins} minutes.`:`Nice, you stood up. Next reminder in ${S.mins} minutes.`);
-  stand.hideTimer=setTimeout(()=>{if(alertFrom==='stood')$('alert').classList.remove('on')},8000);
+  brief(`Nice, you stood up. Next reminder in ${minsText()}.`);
 }
 function skipStand(){endStand();stopVoice();target=Date.now()+S.mins*60000;render()}
 $('start').onclick=()=>running?pause():start();
 $('reset').onclick=reset;
 $('test').onclick=()=>{ac();chimeAndSpeak(pick())};
 $('done').onclick=()=>{
-  if(alertFrom==='stand'){stand.viaCam?skipStand():stoodUp('button');return}
+  if(alertFrom==='stand'){stand.viaCam?skipStand():stoodUp();return}
   bump();$('alert').classList.remove('on');stopVoice();
 };
 $('snooze').onclick=()=>{
@@ -488,7 +497,8 @@ function camTick(){
   if(cam.calibrating)return;
   const s=sample();if(!s)return;
   const now=Date.now();
-  if(stand.pending&&stand.viaCam){standWatch(s,now);return}
+  if(watchAway(s,now))return; // you're up or away: the timer is held and posture isn't judged
+  if(stand.pending&&stand.viaCam){cam.state='bad';setPill('bad','Stand up');draw(s.lm);return}
   // keep a rolling "where your shoulders sit when seated" reference (ignoring moments you're up)
   if(s.sh&&!s.m.why&&!risen(s.sh,cam.seat))cam.seat=cam.seat?{y:cam.seat.y+(s.sh.y-cam.seat.y)*.2,sw:cam.seat.sw+(s.sh.sw-cam.seat.sw)*.2}:s.sh;
   if(s.m.why){
@@ -555,20 +565,48 @@ async function camStart(){
   cam.stopTick=ticker(camTick,1000);camTick();
 }
 const camCanSeeStand=()=>!!cam.stream&&!!cam.seat;
-function standWatch(s,now){
+// Up = shoulders well above your seated height for 3 s; away = nobody in the picture for 10 s.
+// Back = seated and clearly visible for 3 s. Returns true while the normal posture check should be skipped.
+function watchAway(s,now){
   const up=risen(s.sh,cam.seat),gone=!s.lm;
-  stand.upSince=up?(stand.upSince||now):0;
-  stand.goneSince=gone?(stand.goneSince||now):0;
-  cam.state=up?'good':'bad';
-  if(up)setPill('good',`Standing… ${Math.round((now-stand.upSince)/1000)} s`);
-  else if(gone)setPill('',`Away… ${Math.round((now-stand.goneSince)/1000)} s`);
-  else setPill('bad','Stand up');
-  draw(s.lm);
-  if(stand.upSince&&now-stand.upSince>=3000){stoodUp('cam');tone(S.sound==='none'?'none':'ok')}
-  else if(stand.goneSince&&now-stand.goneSince>=10000)stoodUp('away');
+  if(!away.on){
+    away.upSince=up?(away.upSince||now):0;
+    away.goneSince=gone?(away.goneSince||now):0;
+    if(away.upSince&&now-away.upSince>=3000)goAway('up');
+    else if(away.goneSince&&now-away.goneSince>=10000)goAway('gone');
+    else if(away.upSince){cam.state='good';setPill('good',`Standing… ${Math.round((now-away.upSince)/1000)} s`);draw(s.lm);return true}
+    else return false;
+  }
+  const seated=!gone&&!up&&!s.m.why;
+  away.backSince=seated?(away.backSince||now):0;
+  if(away.backSince&&now-away.backSince>=3000){comeBack();return false}
+  cam.state='away';setPill('',up?'You’re up: paused':'Away: paused');draw(s.lm);
+  return true;
+}
+function goAway(how){
+  Object.assign(away,{on:true,how,upSince:0,goneSince:0,backSince:0});
+  cam.ema=null;cam.badSince=0;cam.goodSince=0;
+  if(alertFrom==='cam'){$('alert').classList.remove('on');stopVoice()}
+  bump(); // every stand break counts as a check-in
+  if(stand.pending){ // this answers the stand request
+    endStand();stopVoice();if(how==='up')tone(S.sound==='none'?'none':'ok');
+    brief(`Nice, you ${how==='up'?'stood up':'got up'}. The timer restarts when you sit back down.`);
+  }
+  render();
+}
+function comeBack(){
+  Object.assign(away,{on:false,upSince:0,goneSince:0,backSince:0});
+  cam.ema=null;cam.badSince=0;cam.goodSince=0;cam.armed=true;
+  stand.quietUntil=Date.now()+10000; // a moment to settle in before posture warnings resume
+  if(running){snoozed=false;target=Date.now()+S.mins*60000;brief(`Welcome back. Next reminder in ${minsText()}.`)}
+  render();
 }
 function camStop(){
   cam.seat=null;
+  if(away.on){ // without the camera there's no way to see you return, so carry on now
+    Object.assign(away,{on:false,upSince:0,goneSince:0,backSince:0});if(running)target=Date.now()+S.mins*60000;render();
+  }
+  away.upSince=away.goneSince=0;
   if(stand.pending&&stand.viaCam){stand.viaCam=false;if(alertFrom==='stand'){$('alertMsg').textContent=standText();$('done').textContent='I stood up'}}
   if(cam.stopTick)cam.stopTick();cam.stopTick=null;
   if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;
@@ -591,7 +629,7 @@ function camReadyHint(){
 }
 document.addEventListener('pointerdown',()=>{if(ctx&&ctx.state!=='running')ac()});
 if(S.camAuto&&navigator.permissions){navigator.permissions.query({name:'camera'}).then(p=>{if(p.state==='granted')camStart()}).catch(()=>{})}
-window.__posture={measure,judge,blend,shoulders,risen,cam,stand};
+window.__posture={measure,judge,blend,shoulders,risen,cam,stand,away};
 }
 </script>
 </body>
