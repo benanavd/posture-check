@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld('postureDesktop', {
   alertDone: () => ipcRenderer.send('alert-done'),
   onSound: (cb) => { ipcRenderer.on('sound', (_e, s) => cb({ ...s })); ipcRenderer.send('sound?'); },
   onPopped: (cb) => ipcRenderer.on('popped', () => cb()),
+  log: (msg) => ipcRenderer.send('log', String(msg)),
 });

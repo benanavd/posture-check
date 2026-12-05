@@ -128,11 +128,13 @@ function run() {
     ipcMain.on('alert', (e, from, popup) => {
       if (!win || e.sender !== win.webContents) return;
       if (popup) {
+        const before = win.isMinimized() ? 'minimized' : win.isVisible() ? 'open' : 'in the tray';
         if (!popped) popped = { hidden: !win.isVisible(), minimized: win.isMinimized() };
         if (win.isMinimized()) win.restore();
         win.setAlwaysOnTop(true, 'pop-up-menu');
         win.show(); win.moveTop(); win.focus();
         win.webContents.send('popped');
+        log(`pop up (${from}): window was ${before}; now visible=${win.isVisible()} minimized=${win.isMinimized()} on top=${win.isAlwaysOnTop()}`);
       } else if (from === 'stand' || from === 'timer') {
         if (win.isMinimized()) win.restore();
         if (!win.isVisible() || !win.isFocused()) win.showInactive();
@@ -146,8 +148,25 @@ function run() {
       const was = popped; popped = null;
       win.setAlwaysOnTop(false);
       if (was.hidden) win.hide(); else if (was.minimized) win.minimize();
+      log(`alert dealt with: window back ${was.hidden ? 'to the tray' : was.minimized ? 'to minimized' : 'to normal'}`);
     });
     win.on('focus', () => win.flashFrame(false));
+
+    // Event log (events.log in the settings folder): what the page reports, plus what
+    // happens to the window. Kept to about 1 MB across two files.
+    const fs = require('fs');
+    const logFile = path.join(app.getPath('userData'), 'events.log');
+    const log = (msg) => {
+      const d = new Date(), p = (n) => String(n).padStart(2, '0');
+      const line = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())} ${msg}\n`;
+      try {
+        if (fs.existsSync(logFile) && fs.statSync(logFile).size > 512 * 1024) fs.renameSync(logFile, logFile.replace(/\.log$/, '.old.log'));
+        fs.appendFileSync(logFile, line);
+      } catch {}
+    };
+    log(`app started (version ${app.getVersion()})`);
+    ipcMain.on('log', (e, msg) => { if (win && e.sender === win.webContents) log(String(msg).slice(0, 500)); });
+    for (const ev of ['minimize', 'restore', 'hide', 'show']) win.on(ev, () => log('window ' + ev + (popped ? ' (popped up)' : '')));
 
     // Watch the speaker so alerts can pop up when they can't be heard.
     const sound = { silent: false, muted: false, volume: 1, none: false };

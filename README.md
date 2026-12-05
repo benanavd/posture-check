@@ -13,9 +13,9 @@ Open `posture.code-workspace` in VS Code (File > Open Workspace from File, or
 ## Run
 
 Use it online at https://benanavd.github.io/posture-check/, or open
-`index.html` in a browser, and press **Start**. Keep the tab open (it can be
-in the background). Settings (interval, tone, volume, voice) are saved in the
-browser.
+`index.html` in a browser. The reminder timer starts as soon as the page
+opens; **Pause** stops it. Keep the tab open (it can be in the background).
+Settings (interval, tone, volume, voice) are saved in the browser.
 
 ## Desktop app (Windows)
 
@@ -81,8 +81,13 @@ counts you as up when:
 
 While you're up, the timer waits at a full interval and the posture check
 pauses. Once you've been back in your seat for 3 seconds, the countdown starts
-again from the full interval. Posture warnings resume 10 seconds later, giving
+again from the full interval, even if you had paused it. Posture warnings resume 10 seconds later, giving
 you time to settle in. Each time you get up counts as a check-in.
+
+If it still thinks you're up while you're sitting there (say the camera moved
+or zoomed), it corrects itself once it has seen you sitting still with your
+face and shoulders in view for 30 seconds. Clicking anywhere in the app also
+tells it you're back.
 
 ## Voices
 
