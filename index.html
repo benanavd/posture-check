@@ -130,6 +130,14 @@ input[type=range]{width:100%;accent-color:var(--acc)}
           <option value="30">30 seconds of poor posture</option>
           <option value="60">1 minute of poor posture</option>
         </select>
+        <label for="again">If I don’t fix it, remind me again every</label>
+        <select id="again">
+          <option value="10">10 seconds, a little louder each time</option>
+          <option value="20">20 seconds, a little louder each time</option>
+          <option value="30">30 seconds, a little louder each time</option>
+          <option value="60">1 minute, a little louder each time</option>
+          <option value="120">2 minutes, a little louder each time</option>
+        </select>
         <label class="tog"><input type="checkbox" id="camShow"> Show the video preview</label>
         <p class="hint">Warnings use the tone, voice and notification settings below.</p>
       </section>
@@ -207,16 +215,19 @@ function partial(c,out,freq,t,amp,decay,type='sine'){
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(amp,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+decay);
   o.connect(g).connect(out);o.start(t);o.stop(t+decay+0.05);
 }
-function master(c){
-  const g=c.createGain();g.gain.value=S.vol;
+function master(c,level=1){
+  const g=c.createGain();g.gain.value=S.vol*level;
   const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5200;
   // soft room: short feedback delay
   const d=c.createDelay();d.delayTime.value=0.19;const fb=c.createGain();fb.gain.value=0.28;const wet=c.createGain();wet.gain.value=0.22;
-  lp.connect(g);lp.connect(d);d.connect(fb).connect(d);d.connect(wet).connect(g);g.connect(c.destination);return lp;
+  // louder than the volume setting (repeated warnings): a limiter keeps it from crackling
+  if(level>1){const lim=c.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.15;g.connect(lim).connect(c.destination)}
+  else g.connect(c.destination);
+  lp.connect(g);lp.connect(d);d.connect(fb).connect(d);d.connect(wet).connect(g);return lp;
 }
-function tone(kind){
+function tone(kind,level=1){
   if(kind==='none')return 0;
-  const c=ac(),out=master(c),t=c.currentTime+0.05;
+  const c=ac(),out=master(c,level),t=c.currentTime+0.05;
   if(kind==='ok'){partial(c,out,880,t,.16,1.2);partial(c,out,1318.5,t+.14,.14,1.5);return 1500} // soft "got it"
   if(kind==='bowl'){
     const f=196;
@@ -255,6 +266,19 @@ function voiceUI(){
   const p=isPack();$('phraseBox').hidden=p;
   $('packHint').textContent=p?`Says one of ${PACK.phrases.length} recorded phrases. To change them, edit phrases.txt and run tools/make_voices.py.`:'';
 }
+// Repeated warnings get louder: level 1 is your volume setting, 2 is twice as loud, and so on.
+// Past what the volume setting allows, the sound goes through a gain and a limiter, so it gets
+// louder without crackling. (Only once audio is running; otherwise it plays at the plain level.)
+const LOUDEST=4;
+function boost(el,extra){
+  if(extra<=1.01)return;
+  try{
+    const c=ac();if(c.state!=='running')return;
+    const src=c.createMediaElementSource(el),g=c.createGain(),lim=c.createDynamicsCompressor();
+    g.gain.value=extra;lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.15;
+    src.connect(g).connect(lim).connect(c.destination);
+  }catch(e){}
+}
 function stopVoice(){if(clip){clip.pause();clip=null}if(synth)synth.cancel()}
 function pick(){
   if(isPack()){const i=Math.floor(Math.random()*PACK.phrases.length);return{text:PACK.phrases[i],i}}
@@ -264,18 +288,20 @@ function pickStand(){
   if(isPack()&&PACK.stand&&PACK.stand.length){const i=Math.floor(Math.random()*PACK.stand.length);return{text:PACK.stand[i],i,stand:true}}
   return{text:DEF_STAND[Math.floor(Math.random()*DEF_STAND.length)]};
 }
-function say(ph){
+function say(ph,level=1){
   if(!S.speak)return;stopVoice();
   if(isPack()&&(ph.i!==undefined||ph.issue)){
     const v=PACK.voices.find(v=>'pack:'+v.id===S.voice);
     const url=v&&(ph.issue?(v.issueClips||{})[ph.issue]:((ph.stand?v.standClips:v.clips)||[])[ph.i]);
     if(url){
-      clip=new Audio(url);clip.volume=Math.min(1,S.vol+0.25);clip.playbackRate=Math.min(1.1,Math.max(0.85,S.rate+0.1));
+      const want=Math.min(1,S.vol+0.25)*level;
+      clip=new Audio(url);clip.volume=Math.min(1,want);clip.playbackRate=Math.min(1.1,Math.max(0.85,S.rate+0.1));
+      if(clip.volume>0)boost(clip,want/clip.volume);
       clip.play().catch(()=>{});return;
     }
   } // no recording for this line: fall back to a system voice
   if(!synth)return;
-  try{const u=new SpeechSynthesisUtterance(ph.text);const v=synth.getVoices().find(v=>'sys:'+v.name===S.voice);if(v)u.voice=v;u.rate=S.rate;u.volume=Math.min(1,S.vol+0.25);synth.speak(u)}catch(e){}
+  try{const u=new SpeechSynthesisUtterance(ph.text);const v=synth.getVoices().find(v=>'sys:'+v.name===S.voice);if(v)u.voice=v;u.rate=S.rate;u.volume=Math.min(1,(S.vol+0.25)*level);synth.speak(u)}catch(e){}
 }
 function chimeAndSpeak(ph){const ms=tone(S.sound);setTimeout(()=>say(ph),S.sound==='bowl'?1600:ms)}
 
@@ -285,7 +311,7 @@ let target=null,remain=S.mins*60000,running=false,tick=null,snoozed=false;
 const stand={pending:false,viaCam:false,lastNag:0,quietUntil:0,hideTimer:0};
 // With the camera on, getting up (or leaving) holds the timer at a fresh interval and pauses the
 // posture check; both resume once you're back in your seat.
-const away={on:false,how:'',upSince:0,goneSince:0,backSince:0,still:null};
+const away={on:false,how:'',outSince:0,sawUp:false,backSince:0,still:null};
 const C=552.92;
 const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`};
@@ -372,7 +398,7 @@ $('done').onclick=()=>{
 };
 $('snooze').onclick=()=>{
   $('alert').classList.remove('on');stopVoice();
-  if(alertFrom==='cam'){cam.snoozeUntil=Date.now()+5*60000;camHint('Camera warnings are snoozed for 5 minutes.');return}
+  if(alertFrom==='cam'){cam.snoozeUntil=Date.now()+5*60000;cam.armed=true;stopVoice();camHint('Camera warnings are snoozed for 5 minutes.');return}
   endStand();snoozed=true;remain=5*60000;start();
 };
 
@@ -413,7 +439,8 @@ if(desk){
   desk.onSound(s=>{sysSound=s;notifyHint()});
   desk.onPopped(()=>window.scrollTo({top:0})); // the banner and the camera view are both near the top
   // tell the app when the alert has been dealt with, so a popped-up window can go back where it was
-  new MutationObserver(()=>{if(!$('alert').classList.contains('on')){note('alert closed');desk.alertDone()}}).observe($('alert'),{attributes:true,attributeFilter:['class']});
+  let alertWasOn=false; // report only the moment the banner goes away, not every class change
+  new MutationObserver(()=>{const on=$('alert').classList.contains('on');if(alertWasOn&&!on){note('alert closed');desk.alertDone()}alertWasOn=on}).observe($('alert'),{attributes:true,attributeFilter:['class']});
 }
 drawPresets();notifyHint();stats();reset();
 start(); // the reminder runs from the moment the app opens; Pause stops it
@@ -424,7 +451,7 @@ document.addEventListener('visibilitychange',()=>{note('page '+document.visibili
 // The library and model are fetched from a CDN the first time the camera is turned on.
 const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0';
 const MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
-Object.assign(S,{sens:store.get('sens',3),hold:store.get('hold',10),camShow:store.get('camShow',true),camAuto:store.get('camAuto',false),camBase:store.get('camBase',null)});
+Object.assign(S,{sens:store.get('sens',3),hold:store.get('hold',10),camShow:store.get('camShow',true),camAuto:store.get('camAuto',false),camBase:store.get('camBase',null),again:store.get('again',10)});
 
 // <posture-math>
 // From a front camera we can't see the spine, so we compare against a calibrated baseline:
@@ -471,11 +498,22 @@ function shoulders(lm,w,h){
 const STAND_RISE=0.35;
 // A shoulder line under 40% of its seated width is a misreading (or someone far behind you), not you standing.
 const risen=(sh,seat)=>!!(sh&&seat)&&sh.sw>=seat.sw*0.4&&(seat.y-sh.y)/seat.sw>=STAND_RISE;
+// Standing up often takes your shoulders out of the top of the picture. The model is then unsure of
+// them but still estimates where they are: well above your seated height, or above the frame, means
+// you're up. (Out of the bottom, as when you lean down, doesn't count.)
+const raisedOut=(raw,seat)=>!!(raw&&seat)&&raw.sw>=seat.sw*0.4&&(raw.y<0||(seat.y-raw.y)/seat.sw>=STAND_RISE);
+// The model's best guess at the shoulder line, however unsure (as shoulders(), without the confidence check).
+function rawShoulders(lm,w,h){
+  if(!lm||lm.length<13)return null;const a=lm[11],b=lm[12];
+  return{y:(a.y+b.y)/2,sw:Math.hypot((a.x-b.x)*w,(a.y-b.y)*h)/h};
+}
+// A figure far smaller than you when seated (a picture or reflection, someone far behind you) isn't you.
+const notYou=(raw,seat)=>!!(raw&&seat)&&raw.sw<seat.sw*0.4;
 // </posture-math>
 
 const LABEL={lean:'Leaning in',slouch:'Slouching',stilt:'Shoulders uneven',htilt:'Head tilted'};
 const MSG=Object.assign({lean:"You're leaning in toward the screen. Sit back and let the chair hold you.",slouch:"You're slouching. Sit tall and lift your head.",stilt:'Your shoulders are uneven. Level them and let them relax.',htilt:'Your head is tilted. Bring it back to centre.'},PACK&&PACK.issues||{});
-const cam={seat:null,stream:null,lm:null,stopTick:null,ema:null,state:'',badSince:0,goodSince:0,armed:true,lastWarn:0,snoozeUntil:0,lastTs:0,calibrating:false,lastLm:null};
+const cam={seat:null,stream:null,lm:null,stopTick:null,ema:null,state:'',badSince:0,goodSince:0,armed:true,lastWarn:0,warnN:0,snoozeUntil:0,lastTs:0,calibrating:false,lastLm:null};
 const camHint=t=>{$('camHint').textContent=t};
 function setPill(cls,text){
   const p=$('camPill');p.className='pill '+cls;
@@ -501,7 +539,7 @@ function sample(){
   const ts=Math.max(performance.now(),cam.lastTs+1);cam.lastTs=ts;
   let r;try{r=cam.lm.detectForVideo(v,ts)}catch(e){return null}
   const lm=r&&r.landmarks&&r.landmarks[0]||null;
-  return{lm,m:measure(lm,v.videoWidth,v.videoHeight),sh:shoulders(lm,v.videoWidth,v.videoHeight)};
+  return{lm,m:measure(lm,v.videoWidth,v.videoHeight),sh:shoulders(lm,v.videoWidth,v.videoHeight),raw:rawShoulders(lm,v.videoWidth,v.videoHeight)};
 }
 function draw(lm){
   if(document.hidden)return;
@@ -521,15 +559,22 @@ function draw(lm){
   g.strokeStyle=col;line(ls,rs);line(le,re);line(sm,em);
   g.fillStyle=col;for(const q of[ls,rs,le,re]){g.beginPath();g.arc(q[0],q[1],g.lineWidth*1.4,0,7);g.fill()}
 }
+// The first warning of a bad spell plays the tone and says what's off. If you don't fix it, the
+// reminder repeats (voice only, or the tone if the voice is off), louder each time.
 function camWarn(st){
-  cam.armed=false;cam.lastWarn=Date.now();cam.badSince=0;
+  const n=cam.armed?1:cam.warnN+1,level=Math.min(LOUDEST,1.5**(n-1));
+  cam.armed=false;cam.warnN=n;cam.lastWarn=Date.now();
+  if(n>1)note(`posture reminder ${n}, ${level.toFixed(1)}x as loud`);
   showAlert('cam',MSG[st]);
-  chimeAndSpeak({text:MSG[st],issue:st}); // says what's off
+  const ph={text:MSG[st],issue:st};
+  if(n===1)chimeAndSpeak(ph);else if(S.speak)say(ph,level);else tone(S.sound,level);
 }
 function camTick(){
   if(cam.calibrating)return;
   const s=sample();if(!s)return;
   const now=Date.now();
+  // while a stand request is open (or you look to be getting up), log what the camera sees every 2 s
+  if((stand.pending||away.outSince||away.on)&&now-(cam.lastDiag||0)>=2000){cam.lastDiag=now;note('sees: '+detail(s))}
   if(watchAway(s,now))return; // you're up or away: the timer is held and posture isn't judged
   if(stand.pending&&stand.viaCam){cam.state='bad';setPill('bad','Stand up');draw(s.lm);return}
   // keep a rolling "where your shoulders sit when seated" reference (ignoring moments you're up);
@@ -549,8 +594,8 @@ function camTick(){
     cam.state='good';setPill('good','Good posture');
   }else{
     cam.goodSince=0;cam.badSince=cam.badSince||now;cam.state='bad';setPill('bad',LABEL[st]);
-    // warn once per bad spell; if you stay slumped, remind again every 2 minutes
-    if(now-cam.badSince>=S.hold*1000&&now>=cam.snoozeUntil&&!stand.pending&&now>=stand.quietUntil&&(cam.armed||now-cam.lastWarn>=120000))camWarn(st);
+    // warn after "Warn me after" of poor posture; until you fix it, remind again every "remind me again" seconds
+    if(now>=cam.snoozeUntil&&!stand.pending&&now>=stand.quietUntil&&(cam.armed?now-cam.badSince>=S.hold*1000:now-cam.lastWarn>=S.again*1000))camWarn(st);
   }
   draw(s.lm);
 }
@@ -603,16 +648,24 @@ const camCanSeeStand=()=>!!cam.stream&&!!cam.seat;
 // for the event log: where the shoulders are against the seated reference
 const seen=s=>!s.lm?'nobody':!s.sh?`shoulders not visible${s.m.why?' ('+s.m.why+')':''}`:
   `shoulders at ${s.sh.y.toFixed(2)} (seated ${cam.seat?cam.seat.y.toFixed(2):'?'}, width ${s.sh.sw.toFixed(2)}, raised ${cam.seat?((cam.seat.y-s.sh.y)/cam.seat.sw).toFixed(2):'?'})${s.m.why?', '+s.m.why:''}`;
-// Up = shoulders well above your seated height for 3 s; away = nobody in the picture for 10 s.
+// fuller version for diagnosing stand detection: eyes and shoulders (height in the picture, 0 = top) and confidence
+const detail=s=>{if(!s.lm)return'nobody';const L=s.lm,v=i=>(L[i].visibility==null?1:L[i].visibility).toFixed(2),y=i=>L[i].y.toFixed(2);
+  return `${seen(s)}; eyes y ${y(2)}/${y(5)} conf ${v(2)}/${v(5)}; shoulders y ${y(11)}/${y(12)} conf ${v(11)}/${v(12)}; hips conf ${v(23)}/${v(24)}`};
+// Up = shoulders well above your seated height (or estimated above the top of the picture) for 3 s;
+// away = nobody in the picture (or only a figure far smaller than you) for 10 s, or 5 s while a stand
+// request is open. Flickering between the two counts as one spell.
 // Back = seated and clearly visible for 3 s. Returns true while the normal posture check should be skipped.
 function watchAway(s,now){
-  const up=risen(s.sh,cam.seat),gone=!s.lm;
+  const gone=!s.lm||notYou(s.raw,cam.seat);
+  const up=!gone&&(risen(s.sh,cam.seat)||(!s.sh&&raisedOut(s.raw,cam.seat)));
   if(!away.on){
-    away.upSince=up?(away.upSince||now):0;
-    away.goneSince=gone?(away.goneSince||now):0;
-    if(away.upSince&&now-away.upSince>=3000){note('up: '+seen(s));goAway('up')}
-    else if(away.goneSince&&now-away.goneSince>=10000){note('gone: nobody in view for 10 s');goAway('gone')}
-    else if(away.upSince){cam.state='good';setPill('good',`Standing… ${Math.round((now-away.upSince)/1000)} s`);draw(s.lm);return true}
+    // one spell of "up or out of view": standing up often flickers between the two as you leave the picture
+    away.outSince=up||gone?(away.outSince||now):0;
+    away.sawUp=!!away.outSince&&(away.sawUp||up);
+    const t=away.outSince?now-away.outSince:0;
+    if(up&&t>=3000){note('up: '+detail(s));goAway('up')}
+    else if(t>=(stand.pending?5000:10000)){note(`${away.sawUp?'up, then out of view':'gone: nobody in view'} for ${Math.round(t/1000)} s`+(s.lm?' (only '+seen(s)+')':''));goAway(away.sawUp?'up':'gone')}
+    else if(away.sawUp){cam.state='good';setPill('good',`Standing… ${Math.round(t/1000)} s`);draw(s.lm);return true}
     else return false;
   }
   // back in your seat: someone in view whose shoulders aren't raised, or (if the shoulders are
@@ -634,7 +687,7 @@ function watchAway(s,now){
   return true;
 }
 function goAway(how){
-  Object.assign(away,{on:true,how,upSince:0,goneSince:0,backSince:0,still:null});
+  Object.assign(away,{on:true,how,outSince:0,sawUp:false,backSince:0,still:null});
   cam.ema=null;cam.badSince=0;cam.goodSince=0;
   if(alertFrom==='cam'){$('alert').classList.remove('on');stopVoice()}
   bump(); // every stand break counts as a check-in
@@ -645,7 +698,7 @@ function goAway(how){
   render();
 }
 function comeBack(){
-  Object.assign(away,{on:false,upSince:0,goneSince:0,backSince:0,still:null});
+  Object.assign(away,{on:false,outSince:0,sawUp:false,backSince:0,still:null});
   cam.ema=null;cam.badSince=0;cam.goodSince=0;cam.armed=true;
   stand.quietUntil=Date.now()+10000; // a moment to settle in before posture warnings resume
   // a fresh interval starts whenever you sit back down, even if the timer was paused
@@ -657,9 +710,9 @@ function camStop(){
   cam.seat=null;
   note('camera off');
   if(away.on){ // without the camera there's no way to see you return, so carry on now
-    Object.assign(away,{on:false,upSince:0,goneSince:0,backSince:0,still:null});if(running)target=Date.now()+S.mins*60000;render();
+    Object.assign(away,{on:false,outSince:0,sawUp:false,backSince:0,still:null});if(running)target=Date.now()+S.mins*60000;render();
   }
-  away.upSince=away.goneSince=0;
+  away.outSince=0;away.sawUp=false;
   if(stand.pending&&stand.viaCam){stand.viaCam=false;if(alertFrom==='stand'){$('alertMsg').textContent=standText();$('done').textContent='I stood up'}}
   if(cam.stopTick)cam.stopTick();cam.stopTick=null;
   if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;
@@ -670,6 +723,7 @@ $('camBtn').onclick=()=>{if(cam.stream){camStop();S.camAuto=false;save();camHint
 $('calBtn').onclick=calibrate;
 $('sens').value=S.sens;$('sens').oninput=e=>{S.sens=+e.target.value;save()};
 $('hold').value=String(S.hold);$('hold').onchange=e=>{S.hold=+e.target.value;save()};
+$('again').value=String(S.again);$('again').onchange=e=>{S.again=+e.target.value;save()};
 $('camShow').checked=S.camShow;$('camBox').classList.toggle('nopreview',!S.camShow);
 $('camShow').onchange=e=>{S.camShow=e.target.checked;save();$('camBox').classList.toggle('nopreview',!S.camShow)};
 // Turn the camera back on if it was on last time and permission is already granted (no prompt).
@@ -685,7 +739,7 @@ document.addEventListener('pointerdown',()=>{
   if(away.on){note('clicked while marked away: back');comeBack()} // you're clearly at the computer
 });
 if(S.camAuto&&navigator.permissions){navigator.permissions.query({name:'camera'}).then(p=>{if(p.state==='granted')camStart()}).catch(()=>{})}
-window.__posture={measure,judge,blend,shoulders,risen,cam,stand,away};
+window.__posture={watchAway,measure,judge,blend,shoulders,rawShoulders,notYou,risen,raisedOut,cam,stand,away,S};
 // every minute, a line of state for the event log (is the camera still delivering frames, etc.)
 if(desk)ticker(()=>{
   const v=$('camVid');

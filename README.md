@@ -55,7 +55,10 @@ Turn on the camera, sit tall with your head and both shoulders in view, and
 press **Calibrate**. The app checks your posture about once a second and warns
 you when you stay slouched, leaned in toward the screen or tilted for longer
 than the "Warn me after" time. The warning says what is off ("You're leaning in
-toward the screen…"), using your tone, voice and notification settings. Adjust
+toward the screen…"), using your tone, voice and notification settings. Until
+you fix it, the voice repeats it every 10 seconds (**If I don't fix it, remind
+me again every**), a little louder each time, up to four times your volume
+setting. Holding good posture for 3 seconds resets it. Adjust
 **Sensitivity** if it nags too much or too little, and recalibrate whenever you
 move your chair or camera.
 
