@@ -502,6 +502,16 @@ const risen=(sh,seat)=>!!(sh&&seat)&&sh.sw>=seat.sw*0.4&&(seat.y-sh.y)/seat.sw>=
 // them but still estimates where they are: well above your seated height, or above the frame, means
 // you're up. (Out of the bottom, as when you lean down, doesn't count.)
 const raisedOut=(raw,seat)=>!!(raw&&seat)&&raw.sw>=seat.sw*0.4&&(raw.y<0||(seat.y-raw.y)/seat.sw>=STAND_RISE);
+// Stretching: arms overhead, or hands behind your head. Seen as a wrist or an elbow above your eyes,
+// or both elbows raised well above your shoulders (at least half way from the shoulders to the eyes).
+// Elbows resting on the desk or a hand at your chin don't count.
+function stretching(lm){
+  if(!lm||lm.length<17)return false;
+  const ok=i=>(lm[i].visibility==null?1:lm[i].visibility)>=0.3;
+  const eyeY=(lm[2].y+lm[5].y)/2,shY=(lm[11].y+lm[12].y)/2,d=shY-eyeY;if(d<=0)return false;
+  const above=(i,y)=>ok(i)&&lm[i].y<y;
+  return above(15,eyeY)||above(16,eyeY)||above(13,eyeY)||above(14,eyeY)||(above(13,shY-d/2)&&above(14,shY-d/2));
+}
 // The model's best guess at the shoulder line, however unsure (as shoulders(), without the confidence check).
 function rawShoulders(lm,w,h){
   if(!lm||lm.length<13)return null;const a=lm[11],b=lm[12];
@@ -577,6 +587,13 @@ function camTick(){
   if((stand.pending||away.outSince||away.on)&&now-(cam.lastDiag||0)>=2000){cam.lastDiag=now;note('sees: '+detail(s))}
   if(watchAway(s,now))return; // you're up or away: the timer is held and posture isn't judged
   if(stand.pending&&stand.viaCam){cam.state='bad';setPill('bad','Stand up');draw(s.lm);return}
+  // stretching isn't poor posture: skip the check, and give you 5 s afterwards to settle back
+  if(stretching(s.lm)){
+    if(!cam.stretching){cam.stretching=true;const L=s.lm,y=i=>L[i].y.toFixed(2),v=i=>(L[i].visibility||0).toFixed(2);
+      note(`stretch: eyes y ${y(2)}, shoulders y ${y(11)}/${y(12)}, elbows y ${y(13)}/${y(14)} conf ${v(13)}/${v(14)}, wrists y ${y(15)}/${y(16)} conf ${v(15)}/${v(16)}`)}
+    cam.stretchUntil=now+5000;
+  }else cam.stretching=false;
+  if(now<(cam.stretchUntil||0)){cam.ema=null;cam.badSince=0;cam.goodSince=0;cam.state='good';setPill('good','Stretching');draw(s.lm);return}
   // keep a rolling "where your shoulders sit when seated" reference (ignoring moments you're up);
   // it moves slowly (about 20 s to follow a change) so a few odd readings can't drag it off
   if(s.sh&&!s.m.why&&!risen(s.sh,cam.seat))cam.seat=cam.seat?{y:cam.seat.y+(s.sh.y-cam.seat.y)*.05,sw:cam.seat.sw+(s.sh.sw-cam.seat.sw)*.05}:s.sh;
@@ -739,7 +756,7 @@ document.addEventListener('pointerdown',()=>{
   if(away.on){note('clicked while marked away: back');comeBack()} // you're clearly at the computer
 });
 if(S.camAuto&&navigator.permissions){navigator.permissions.query({name:'camera'}).then(p=>{if(p.state==='granted')camStart()}).catch(()=>{})}
-window.__posture={watchAway,measure,judge,blend,shoulders,rawShoulders,notYou,risen,raisedOut,cam,stand,away,S};
+window.__posture={stretching,watchAway,measure,judge,blend,shoulders,rawShoulders,notYou,risen,raisedOut,cam,stand,away,S};
 // every minute, a line of state for the event log (is the camera still delivering frames, etc.)
 if(desk)ticker(()=>{
   const v=$('camVid');

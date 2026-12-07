@@ -58,7 +58,12 @@ than the "Warn me after" time. The warning says what is off ("You're leaning in
 toward the screen…"), using your tone, voice and notification settings. Until
 you fix it, the voice repeats it every 10 seconds (**If I don't fix it, remind
 me again every**), a little louder each time, up to four times your volume
-setting. Holding good posture for 3 seconds resets it. Adjust
+setting. Holding good posture for 3 seconds resets it.
+
+Stretching doesn't count as poor posture: with your arms overhead or your
+hands behind your head (a wrist or elbow above your eyes, or both elbows
+raised well above your shoulders), the check shows **Stretching** and pauses,
+until 5 seconds after you lower your arms. Adjust
 **Sensitivity** if it nags too much or too little, and recalibrate whenever you
 move your chair or camera.
 
