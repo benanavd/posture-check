@@ -4,18 +4,48 @@ A gentle posture reminder. Every X minutes (configurable) it plays a soft tone
 (singing bowl, wind chime or marimba) and a natural-sounding voice reminds you
 to check your posture.
 
+With the camera on, it also watches your posture (slouching, leaning in,
+tilting), asks you to stand up at each reminder and notices when you do. Video
+never leaves your computer.
+
+## Use it in a browser
+
+Open https://benanavd.github.io/posture-check/ (any computer, Chrome or Edge
+recommended), or open `index.html` from a copy of this repository. The
+reminder timer starts as soon as the page opens; **Pause** stops it. Keep the
+tab open (it can be in the background). Settings are saved in the browser.
+
+## Install on your computer (Windows)
+
+The desktop app adds a few things the browser can't do: it pops its window up
+when it's time to stand or your posture is off, lives in the tray, can start
+when you sign in, and notices when your sound is muted. You need Windows 10 or
+11 and an internet connection; no admin rights or other tools.
+
+1. On https://github.com/benanavd/posture-check, click **Code** >
+   **Download ZIP** and unzip it anywhere (or `git clone` it).
+2. Open PowerShell in that folder: click the File Explorer address bar, type
+   `powershell` and press Enter.
+3. Run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\build_desktop.ps1 -Install
+   ```
+
+   It downloads Electron (about 100 MB, checksum-verified), builds the app,
+   installs it with Start menu and desktop shortcuts, and starts it.
+4. In the app, press **Turn on camera**, sit tall with your head and both
+   shoulders in view, and press **Calibrate**.
+
+To update, download the code again and rerun step 3. To remove it, use
+Settings > Apps > Installed apps. Using an AI coding agent (Claude Code,
+Codex)? Ask it to install this repository; `AGENTS.md` tells it how.
+
 ## Workspace
 
 Open `posture.code-workspace` in VS Code (File > Open Workspace from File, or
 `code posture.code-workspace`). It includes tasks (Terminal > Run Task):
 **Open app in browser**, **Regenerate voices**, and **Set up voice tools (.venv)**.
-
-## Run
-
-Use it online at https://benanavd.github.io/posture-check/, or open
-`index.html` in a browser. The reminder timer starts as soon as the page
-opens; **Pause** stops it. Keep the tab open (it can be in the background).
-Settings (interval, tone, volume, voice) are saved in the browser.
 
 ## Desktop app (Windows)
 
