@@ -681,7 +681,7 @@ async function camStart(){
     cam.stream=await camOpen();
   }catch(e){
     $('camBtn').disabled=$('camSel').disabled=false;
-    camHint(e&&e.name==='NotAllowedError'?'Camera access was refused. Allow it from the camera icon in the address bar, then try again.':e&&e.name==='NotFoundError'?'No camera was found.':e&&e.name==='NotReadableError'?'The camera is busy: another app or browser tab is using it (an open Posture Check tab, perhaps). Close that, then try again.':'The camera couldn’t start'+(e&&e.message?': '+e.message:'.'));
+    camHint(e&&e.name==='NotAllowedError'&&desk&&desk.mac?'Camera access is off. Turn on Posture Check in System Settings > Privacy & Security > Camera, then quit and reopen the app.':e&&e.name==='NotAllowedError'?'Camera access was refused. Allow it from the camera icon in the address bar, then try again.':e&&e.name==='NotFoundError'?'No camera was found.':e&&e.name==='NotReadableError'?'The camera is busy: another app or browser tab is using it (an open Posture Check tab, perhaps). Close that, then try again.':'The camera couldn’t start'+(e&&e.message?': '+e.message:'.'));
     return;
   }
   // each camera sees you from its own angle, so each keeps its own calibration

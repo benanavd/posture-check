@@ -42,7 +42,7 @@ Get-ChildItem (Join-Path $out 'locales') -Exclude 'en-US.pak' | Remove-Item   # 
 $app = Join-Path $out 'resources\app'
 New-Item -ItemType Directory $app | Out-Null
 Copy-Item (Join-Path $root 'index.html'), (Join-Path $root 'voices.js') $app
-Copy-Item (Join-Path $root 'desktop\*') $app -Exclude 'uninstall.ps1'
+Copy-Item (Join-Path $root 'desktop\*') $app -Exclude 'uninstall.ps1', 'mac.js', 'icon.icns', 'trayTemplate*'   # the last three are for the Mac app
 Copy-Item (Join-Path $root 'desktop\uninstall.ps1') $out
 
 $ver = (Get-Content (Join-Path $root 'desktop\package.json') -Raw | ConvertFrom-Json).version
@@ -57,9 +57,17 @@ if (-not $Install) { return }
 
 # Install for this user: no admin rights needed.
 $dest = Join-Path $env:LOCALAPPDATA "Programs\$Name"
-Get-Process -Name $Name -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Milliseconds 800
-if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+# Move the old version aside in one step before deleting it: while any part of it is still
+# running the move fails and leaves it whole, so try again for up to 15 seconds.
+$old = "$dest.old"
+if (Test-Path $old) { Remove-Item -Recurse -Force $old }
+for ($try = 1; ; $try++) {
+  Get-Process -Name $Name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 800
+  if (-not (Test-Path $dest)) { break }
+  try { [IO.Directory]::Move($dest, $old); break }
+  catch { if ($try -ge 18) { throw "Couldn't replace $dest because it is still in use. Nothing was changed; quit $Name and try again." } }
+}
 New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
 Copy-Item -Recurse $out $dest
 $destExe = Join-Path $dest "$Name.exe"
@@ -75,5 +83,6 @@ $size = [int]((Get-ChildItem -Recurse $dest | Measure-Object Length -Sum).Sum / 
   $type = if ($_.Value -is [int]) { 'DWord' } else { 'String' }
   New-ItemProperty -Force -Path $key -Name $_.Key -Value $_.Value -PropertyType $type | Out-Null
 }
+Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue
 Write-Host "Installed to $dest"
 Start-Process $destExe

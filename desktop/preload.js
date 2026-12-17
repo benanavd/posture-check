@@ -3,6 +3,7 @@
 // computer's sound is muted.
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('postureDesktop', {
+  mac: process.platform === 'darwin',
   alert: (from, popup) => ipcRenderer.send('alert', String(from), !!popup),
   cover: () => ipcRenderer.send('cover'),
   alertDone: () => ipcRenderer.send('alert-done'),

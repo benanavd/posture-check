@@ -41,6 +41,31 @@ To update, download the code again and rerun step 3. To remove it, use
 Settings > Apps > Installed apps. Using an AI coding agent (Claude Code,
 Codex)? Ask it to install this repository; `AGENTS.md` tells it how.
 
+## Install on your computer (Mac)
+
+The Mac app is new and hasn't been tried on a real Mac yet. You need macOS 13 or
+later (Apple silicon or Intel) and an internet connection; no admin password,
+Xcode or Apple developer account.
+
+1. On https://github.com/benanavd/posture-check, click **Code** >
+   **Download ZIP** and unzip it.
+2. Open **Terminal**, type `cd` and a space, drag the unzipped folder onto the
+   window and press Return.
+3. Run:
+
+   ```bash
+   bash tools/build_desktop_mac.sh --install
+   ```
+
+   It downloads Electron (about 120 MB, checksum-verified), builds the app,
+   puts it in the Applications folder inside your home folder, and starts it.
+4. Press **Turn on camera** and allow the camera when macOS asks. Sit tall with
+   your head and both shoulders in view, and press **Calibrate**.
+
+To update, download the code again and rerun step 3; macOS will ask about the
+camera again. To remove the app and its settings, run
+`bash tools/build_desktop_mac.sh --uninstall`.
+
 ## Workspace
 
 Open `posture.code-workspace` in VS Code (File > Open Workspace from File, or
@@ -86,6 +111,12 @@ Its settings are separate from the browser's, so calibrate again in the app.
 Remove it from Settings > Apps > Installed apps; that also deletes its
 settings. Run the script again after changing `index.html` to update the app.
 The shell is in `desktop/`.
+
+On a Mac the app works the same way, with these differences: its icon is in the
+menu bar (click it for the menu, including **Start when I sign in**), it
+minimizes to the Dock, macOS asks before the camera is used, and its settings are
+in `~/Library/Application Support/Posture Check`. The Mac-only code is in
+`desktop/mac.js`.
 
 ## Camera watch
 
