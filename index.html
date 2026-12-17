@@ -119,6 +119,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
           <button class="btn" id="calBtn" disabled>Calibrate</button>
         </div>
         <p class="hint" id="camHint" style="margin-bottom:16px">Sit so your head and both shoulders are in view, sit tall, then press Calibrate.</p>
+        <label for="camSel">Camera</label>
+        <select id="camSel"><option value="">Automatic</option></select>
         <label for="sens">Sensitivity</label>
         <input type="range" id="sens" min="1" max="5" step="1">
         <div class="scale"><span>Relaxed</span><span>Strict</span></div>
@@ -179,6 +181,17 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         </div>
         <label class="tog"><input type="checkbox" id="notify"> Also show a desktop notification</label>
         <p class="hint" id="notifyHint"></p>
+        <div id="coverBox" hidden>
+          <label for="cover">If I don’t sit up or stand up when asked, fill the whole screen</label>
+          <select id="cover">
+            <option value="5">5 seconds after the alert</option>
+            <option value="10">10 seconds after the alert</option>
+            <option value="20">20 seconds after the alert</option>
+            <option value="30">30 seconds after the alert</option>
+            <option value="60">1 minute after the alert</option>
+            <option value="0">Never</option>
+          </select>
+        </div>
       </section>
 
       <section class="card">
@@ -337,6 +350,8 @@ function loop(){
   if(!running)return;
   if(away.on){render();return}
   if(stand.pending){ // remind again every minute: banner, pop-up or notification, and voice
+    // desktop app: you haven't answered, so fill the screen (but not while you're already getting up)
+    if(desk&&S.cover&&!stand.covered&&!away.outSince&&Date.now()-stand.askedAt>=S.cover*1000){stand.covered=true;desk.cover()}
     if(Date.now()-stand.lastNag>=60000){stand.lastNag=Date.now();note('stand reminder repeats');showAlert('stand',standText());chimeAndSpeak(pickStand())}
     return;
   }
@@ -375,7 +390,7 @@ function fire(){
 const standText=()=>stand.viaCam?'Time to stand up for a moment. I\u2019ll see when you do.':'Time to stand up for a moment. Press \u201cI stood up\u201d when you have.';
 function askStand(){
   const now=Date.now();
-  Object.assign(stand,{pending:true,lastNag:now,viaCam:camCanSeeStand()});
+  Object.assign(stand,{pending:true,lastNag:now,askedAt:now,covered:false,viaCam:camCanSeeStand()});
   showAlert('stand',standText());chimeAndSpeak(pickStand());render();
 }
 function endStand(){if(!stand.pending)return;stand.pending=false;if(alertFrom==='stand')$('alert').classList.remove('on')}
@@ -393,7 +408,7 @@ $('start').onclick=()=>{note(running?'pressed Pause':'pressed Start');running?pa
 $('reset').onclick=()=>{note('pressed Reset');reset()};
 $('test').onclick=()=>{ac();chimeAndSpeak(pick())};
 $('done').onclick=()=>{
-  if(alertFrom==='stand'){stand.viaCam?skipStand():stoodUp();return}
+  if(alertFrom==='stand'){stand.viaCam?skipStand():stoodUp();if(desk&&stand.covered)desk.alertDone();return} // give the screen back right away
   bump();$('alert').classList.remove('on');stopVoice();
 };
 $('snooze').onclick=()=>{
@@ -437,7 +452,7 @@ if(!synth&&!PACK){$('speak').disabled=true;$('voiceBox').hidden=true}
 if(desk){
   $('notify').parentNode.lastChild.textContent=' Pop up this window when it’s time to stand or my posture is off';
   desk.onSound(s=>{sysSound=s;notifyHint()});
-  desk.onPopped(()=>window.scrollTo({top:0})); // the banner and the camera view are both near the top
+  desk.onPopped(()=>{window.scrollTo({top:0});if(document.activeElement)document.activeElement.blur()}); // typing meant for another app must not press a button; the banner and the camera view are both near the top
   // tell the app when the alert has been dealt with, so a popped-up window can go back where it was
   let alertWasOn=false; // report only the moment the banner goes away, not every class change
   new MutationObserver(()=>{const on=$('alert').classList.contains('on');if(alertWasOn&&!on){note('alert closed');desk.alertDone()}alertWasOn=on}).observe($('alert'),{attributes:true,attributeFilter:['class']});
@@ -451,7 +466,7 @@ document.addEventListener('visibilitychange',()=>{note('page '+document.visibili
 // The library and model are fetched from a CDN the first time the camera is turned on.
 const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0';
 const MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
-Object.assign(S,{sens:store.get('sens',3),hold:store.get('hold',10),camShow:store.get('camShow',true),camAuto:store.get('camAuto',false),camBase:store.get('camBase',null),again:store.get('again',10)});
+Object.assign(S,{sens:store.get('sens',3),hold:store.get('hold',10),camShow:store.get('camShow',true),camAuto:store.get('camAuto',false),camBase:store.get('camBase',null),again:store.get('again',10),cover:store.get('cover',10),camPick:store.get('camPick',null),camBases:store.get('camBases',{})});
 
 // <posture-math>
 // From a front camera we can't see the spine, so we compare against a calibrated baseline:
@@ -575,6 +590,7 @@ function camWarn(st){
   const n=cam.armed?1:cam.warnN+1,level=Math.min(LOUDEST,1.5**(n-1));
   cam.armed=false;cam.warnN=n;cam.lastWarn=Date.now();
   if(n>1)note(`posture reminder ${n}, ${level.toFixed(1)}x as loud`);
+  if(alertFrom!=='cam'||!$('alert').classList.contains('on')){cam.alertAt=cam.lastWarn;cam.covered=false} // a new banner, not a repeat
   showAlert('cam',MSG[st]);
   const ph={text:MSG[st],issue:st};
   if(n===1)chimeAndSpeak(ph);else if(S.speak)say(ph,level);else tone(S.sound,level);
@@ -613,12 +629,14 @@ function camTick(){
     cam.goodSince=0;cam.badSince=cam.badSince||now;cam.state='bad';setPill('bad',LABEL[st]);
     // warn after "Warn me after" of poor posture; until you fix it, remind again every "remind me again" seconds
     if(now>=cam.snoozeUntil&&!stand.pending&&now>=stand.quietUntil&&(cam.armed?now-cam.badSince>=S.hold*1000:now-cam.lastWarn>=S.again*1000))camWarn(st);
+    // desktop app: the warning is still up and you're still slouching, so fill the screen (once per warning)
+    if(desk&&S.cover&&!cam.covered&&alertFrom==='cam'&&$('alert').classList.contains('on')&&now-cam.alertAt>=S.cover*1000){cam.covered=true;desk.cover()}
   }
   draw(s.lm);
 }
 async function calibrate(){
   if(!cam.stream||!cam.lm)return;
-  cam.calibrating=true;$('calBtn').disabled=true;
+  $('camSel').disabled=true;cam.calibrating=true;$('calBtn').disabled=true;
   // about 3 s of samples; keep going a little longer if the browser was slow to deliver frames
   const got=[],shs=[],end=Date.now()+3000,giveUp=end+5000;let lastTip='';
   while(Date.now()<end||(got.length<8&&Date.now()<giveUp)){
@@ -626,26 +644,50 @@ async function calibrate(){
     const s=sample();if(s){draw(s.lm);if(s.m.why)lastTip=s.m.tip;else{got.push(s.m);if(s.sh)shs.push(s.sh)}}
     await new Promise(r=>setTimeout(r,200));
   }
-  cam.calibrating=false;$('calBtn').disabled=false;
+  cam.calibrating=false;$('calBtn').disabled=$('camSel').disabled=false;
   if(got.length<5){camHint(lastTip||'I couldn’t see you clearly. Get your head and both shoulders in the picture, then try again.');return}
   const med=k=>{const a=got.map(m=>m[k]).sort((x,y)=>x-y);return a[a.length>>1]};
-  S.camBase={rise:med('rise'),width:med('width'),sTilt:med('sTilt'),hTilt:med('hTilt')};save();
+  S.camBase={rise:med('rise'),width:med('width'),sTilt:med('sTilt'),hTilt:med('hTilt')};S.camBases[cam.name]=S.camBase;save();
   if(shs.length){const m=k=>{const a=shs.map(q=>q[k]).sort((x,y)=>x-y);return a[a.length>>1]};cam.seat={y:m('y'),sw:m('sw')}} // you're seated right now
   cam.ema=null;cam.badSince=0;cam.armed=true;
   camHint('Calibrated. That’s your good posture; I’ll warn you when you drift from it. Recalibrate if you move your chair or camera.');
   camTick();
 }
+// Which camera to use: S.camPick is {id,label}, or null for the browser's default. Names are
+// only readable once camera access has been allowed, so the list fills in after the first start.
+async function cameras(){
+  try{return(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId)}catch(e){return[]}
+}
+const pickIn=(list,pick)=>pick?list.find(d=>d.deviceId===pick.id)||list.find(d=>d.label&&d.label===pick.label):null;
+async function listCams(){
+  const list=await cameras(),sel=$('camSel'),hit=pickIn(list,S.camPick);
+  sel.replaceChildren(new Option('Automatic',''),...list.map((d,i)=>new Option(d.label||`Camera ${i+1}`,d.deviceId)));
+  if(S.camPick&&!hit)sel.add(new Option(`${S.camPick.label||'Chosen camera'} (not connected)`,S.camPick.id));
+  sel.value=S.camPick?(hit?hit.deviceId:S.camPick.id):'';
+}
+async function camOpen(){
+  const size={width:{ideal:1280},height:{ideal:720}},hit=pickIn(await cameras(),S.camPick);
+  if(S.camPick){
+    try{return await navigator.mediaDevices.getUserMedia({video:{...size,deviceId:{exact:hit?hit.deviceId:S.camPick.id}},audio:false})}
+    catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='NotFoundError')throw e} // unplugged: use the default one for now
+  }
+  return navigator.mediaDevices.getUserMedia({video:{...size,facingMode:'user'},audio:false});
+}
 async function camStart(){
   ac();ctx.onstatechange=()=>{if(cam.stream&&!cam.calibrating&&/^Watching, but silently/.test($('camHint').textContent))camReadyHint()};
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camHint('This browser view can’t use the camera. Open index.html directly in Chrome or Edge.');return}
-  $('camBtn').disabled=true;camHint('Starting the camera…');
+  $('camBtn').disabled=$('camSel').disabled=true;camHint('Starting the camera…');
   try{
-    cam.stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'},audio:false});
+    cam.stream=await camOpen();
   }catch(e){
-    $('camBtn').disabled=false;
+    $('camBtn').disabled=$('camSel').disabled=false;
     camHint(e&&e.name==='NotAllowedError'?'Camera access was refused. Allow it from the camera icon in the address bar, then try again.':e&&e.name==='NotFoundError'?'No camera was found.':e&&e.name==='NotReadableError'?'The camera is busy: another app or browser tab is using it (an open Posture Check tab, perhaps). Close that, then try again.':'The camera couldn’t start'+(e&&e.message?': '+e.message:'.'));
     return;
   }
+  // each camera sees you from its own angle, so each keeps its own calibration
+  cam.name=cam.stream.getVideoTracks()[0].label||'camera';
+  if(S.camBase&&!Object.keys(S.camBases).length)S.camBases[cam.name]=S.camBase; // calibrated before there was a choice
+  S.camBase=S.camBases[cam.name]||null;save();listCams();
   const v=$('camVid');v.srcObject=cam.stream;$('camBox').hidden=false;setPill('','Loading…');
   try{await v.play()}catch(e){}
   if(v.videoWidth)$('camBox').style.aspectRatio=v.videoWidth+'/'+v.videoHeight; // show the whole frame the detector sees
@@ -656,7 +698,7 @@ async function camStart(){
   }
   if(!cam.stream)return; // turned off while loading
   S.camAuto=true;save();note(`camera on (${$('camVid').videoWidth}x${$('camVid').videoHeight})`);
-  $('camBtn').disabled=false;$('camBtn').textContent='Turn off camera';$('calBtn').disabled=false;
+  $('camBtn').disabled=$('camSel').disabled=false;$('camBtn').textContent='Turn off camera';$('calBtn').disabled=false;
   camReadyHint();
   cam.ema=null;cam.badSince=0;cam.goodSince=0;cam.armed=true;
   cam.stopTick=ticker(camTick,1000);camTick();
@@ -734,13 +776,20 @@ function camStop(){
   if(cam.stopTick)cam.stopTick();cam.stopTick=null;
   if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;
   $('camVid').srcObject=null;$('camBox').hidden=true;cam.state='';
-  $('camBtn').disabled=false;$('camBtn').textContent='Turn on camera';$('calBtn').disabled=true;
+  $('camBtn').disabled=$('camSel').disabled=false;$('camBtn').textContent='Turn on camera';$('calBtn').disabled=true;
 }
 $('camBtn').onclick=()=>{if(cam.stream){camStop();S.camAuto=false;save();camHint('Camera is off.')}else camStart()};
 $('calBtn').onclick=calibrate;
+$('camSel').onchange=async e=>{
+  const o=e.target.selectedOptions[0];
+  S.camPick=o.value?{id:o.value,label:o.text.replace(/ \(not connected\)$/,'')}:null;save();
+  if(cam.stream){camStop();await camStart()}
+};
+if(navigator.mediaDevices){listCams();navigator.mediaDevices.addEventListener('devicechange',listCams)}
 $('sens').value=S.sens;$('sens').oninput=e=>{S.sens=+e.target.value;save()};
 $('hold').value=String(S.hold);$('hold').onchange=e=>{S.hold=+e.target.value;save()};
 $('again').value=String(S.again);$('again').onchange=e=>{S.again=+e.target.value;save()};
+$('coverBox').hidden=!desk;$('cover').value=String(S.cover);$('cover').onchange=e=>{S.cover=+e.target.value;save()};
 $('camShow').checked=S.camShow;$('camBox').classList.toggle('nopreview',!S.camShow);
 $('camShow').onchange=e=>{S.camShow=e.target.checked;save();$('camBox').classList.toggle('nopreview',!S.camShow)};
 // Turn the camera back on if it was on last time and permission is already granted (no prompt).

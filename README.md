@@ -72,7 +72,12 @@ The desktop app works like the web page, but:
   on top of everything, with the camera view showing. It goes back where it
   was once you've dealt with it. It pops up like this anyway when your
   computer's sound is muted or the volume is at zero, so you'd otherwise miss
-  it. `desktop/volume.ps1` checks the speaker every 2 seconds.
+  it. `desktop/volume.ps1` checks the speaker every 2 seconds;
+- if you don't respond within 10 seconds of a posture warning or a stand
+  request, the window fills the screen your mouse is on. Sit up or stand up, or
+  press one of its buttons, and it goes back to its old size and place. Change
+  the time or turn it off under **If I don't sit up or stand up when asked,
+  fill the whole screen**.
 
 Its settings are separate from the browser's, so calibrate again in the app.
 Remove it from Settings > Apps > Installed apps; that also deletes its
@@ -96,6 +101,12 @@ raised well above your shoulders), the check shows **Stretching** and pauses,
 until 5 seconds after you lower your arms. Adjust
 **Sensitivity** if it nags too much or too little, and recalibrate whenever you
 move your chair or camera.
+
+If you have more than one camera, pick one under **Camera**. The names appear
+once you have turned the camera on and allowed access. Each camera keeps its
+own calibration, so press **Calibrate** the first time you use a new one. If
+the chosen camera is unplugged, the app uses the default one until you turn the
+camera on again with it connected.
 
 Pose detection is MediaPipe Pose Landmarker, running in the page. Video frames
 never leave your computer; the library (`@mediapipe/tasks-vision`, pinned to

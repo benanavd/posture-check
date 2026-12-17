@@ -1,6 +1,6 @@
 // Posture Check desktop shell: runs index.html in its own window, keeps it
 // working while hidden, and lives in the system tray.
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, session, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, session, shell, screen, nativeImage } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
@@ -129,7 +129,7 @@ function run() {
       if (!win || e.sender !== win.webContents) return;
       if (popup) {
         const before = win.isMinimized() ? 'minimized' : win.isVisible() ? 'open' : 'in the tray';
-        if (!popped) popped = { hidden: !win.isVisible(), minimized: win.isMinimized() };
+        if (!popped) popped = { hidden: !win.isVisible() && !win.isMinimized(), minimized: win.isMinimized() };
         if (win.isMinimized()) win.restore();
         win.setAlwaysOnTop(true, 'pop-up-menu');
         win.show(); win.moveTop(); win.focus();
@@ -143,10 +143,33 @@ function run() {
         win.flashFrame(true);
       }
     });
+    // A posture warning that's still being ignored: fill the screen the mouse is on until
+    // it's dealt with, then put the window back where and how it was.
+    ipcMain.on('cover', (e) => {
+      if (!win || e.sender !== win.webContents) return;
+      if (!popped) popped = { hidden: !win.isVisible() && !win.isMinimized(), minimized: win.isMinimized() };
+      if (win.isMinimized()) win.restore();
+      if (!popped.cover) popped.cover = { maximized: win.isMaximized(), bounds: win.getNormalBounds() };
+      const to = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      if (screen.getDisplayMatching(win.getBounds()).id !== to.id) {
+        if (win.isMaximized()) win.unmaximize();
+        win.setBounds(to.workArea);
+      }
+      win.setAlwaysOnTop(true, 'pop-up-menu');
+      win.show(); win.maximize(); win.moveTop(); win.focus();
+      win.webContents.send('popped');
+      log(`filled the screen: ${JSON.stringify(win.getBounds())} maximized=${win.isMaximized()} on top=${win.isAlwaysOnTop()}`);
+    });
     ipcMain.on('alert-done', (e) => {
       if (!win || e.sender !== win.webContents || !popped) return;
       const was = popped; popped = null;
       win.setAlwaysOnTop(false);
+      if (was.cover) {
+        if (win.isMaximized()) win.unmaximize();
+        win.setBounds(was.cover.bounds);
+        win.setBounds(was.cover.bounds); // again: crossing to a screen with other scaling resizes the window
+        if (was.cover.maximized) win.maximize();
+      }
       if (was.hidden) win.hide(); else if (was.minimized) win.minimize();
       log(`alert dealt with: window back ${was.hidden ? 'to the tray' : was.minimized ? 'to minimized' : 'to normal'}`);
     });

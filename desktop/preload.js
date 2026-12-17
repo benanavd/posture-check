@@ -4,6 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('postureDesktop', {
   alert: (from, popup) => ipcRenderer.send('alert', String(from), !!popup),
+  cover: () => ipcRenderer.send('cover'),
   alertDone: () => ipcRenderer.send('alert-done'),
   onSound: (cb) => { ipcRenderer.on('sound', (_e, s) => cb({ ...s })); ipcRenderer.send('sound?'); },
   onPopped: (cb) => ipcRenderer.on('popped', () => cb()),
