@@ -56,7 +56,6 @@ function run() {
     if (win.isMinimized()) win.restore();
     win.show(); win.focus();
   };
-  app.on('second-instance', showWindow);
 
   app.whenReady().then(() => {
     // Only this app's own page gets the camera and notifications; nothing else is granted.
@@ -106,7 +105,7 @@ function run() {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
     tray.setToolTip(NAME);
     const menu = () => Menu.buildFromTemplate([
-      { label: 'Open Posture Check', click: showWindow },
+      { label: 'Open Posture Check', click: () => userOpened() },
       { type: 'separator' },
       {
         label: 'Start when I sign in', type: 'checkbox',
@@ -117,25 +116,33 @@ function run() {
       { label: 'Quit', click: () => { quitting = true; app.quit(); } },
     ]);
     tray.setContextMenu(menu());
-    tray.on('click', showWindow);
+    tray.on('click', () => userOpened());
     win.on('page-title-updated', (_e, title) => tray.setToolTip(title)); // e.g. "12:34 · Posture"
 
     // The page reports each alert. With popup set (pop-ups chosen, or the sound is off)
     // the window comes to the front and stays on top until the alert is dealt with,
     // then goes back to where it was. Otherwise a stand request or interval reminder
     // still brings the window up, without taking the keyboard, so its buttons are in reach.
-    let popped = null; // how the window was before it popped up
+    // If the app brought the window up, it goes back to the taskbar or tray afterwards. If you
+    // had opened it yourself, or you open or minimize it meanwhile, it's left the way you put it.
+    let popped = null; // how the window was before an alert brought it up
+    const remember = () => { if (!popped) popped = { hidden: !win.isVisible() && !win.isMinimized(), minimized: win.isMinimized() }; };
+    const userOpened = () => { if (popped) popped.hidden = popped.minimized = false; showWindow(); };
+    app.on('second-instance', () => userOpened());
+    win.on('minimize', () => { if (popped) popped.minimized = true; });
+    win.on('hide', () => { if (popped) popped.hidden = true; });
     ipcMain.on('alert', (e, from, popup) => {
       if (!win || e.sender !== win.webContents) return;
       if (popup) {
         const before = win.isMinimized() ? 'minimized' : win.isVisible() ? 'open' : 'in the tray';
-        if (!popped) popped = { hidden: !win.isVisible() && !win.isMinimized(), minimized: win.isMinimized() };
+        remember();
         if (win.isMinimized()) win.restore();
         win.setAlwaysOnTop(true, 'pop-up-menu');
         win.show(); win.moveTop(); win.focus();
         win.webContents.send('popped');
         log(`pop up (${from}): window was ${before}; now visible=${win.isVisible()} minimized=${win.isMinimized()} on top=${win.isAlwaysOnTop()}`);
       } else if (from === 'stand' || from === 'timer') {
+        remember();
         if (win.isMinimized()) win.restore();
         if (!win.isVisible() || !win.isFocused()) win.showInactive();
         win.flashFrame(true);
@@ -147,7 +154,7 @@ function run() {
     // it's dealt with, then put the window back where and how it was.
     ipcMain.on('cover', (e) => {
       if (!win || e.sender !== win.webContents) return;
-      if (!popped) popped = { hidden: !win.isVisible() && !win.isMinimized(), minimized: win.isMinimized() };
+      remember();
       if (win.isMinimized()) win.restore();
       if (!popped.cover) popped.cover = { maximized: win.isMaximized(), bounds: win.getNormalBounds() };
       const to = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -165,10 +172,16 @@ function run() {
       const was = popped; popped = null;
       win.setAlwaysOnTop(false);
       if (was.cover) {
-        if (win.isMaximized()) win.unmaximize();
-        win.setBounds(was.cover.bounds);
-        win.setBounds(was.cover.bounds); // again: crossing to a screen with other scaling resizes the window
-        if (was.cover.maximized) win.maximize();
+        const resize = () => {
+          if (win.isMaximized()) win.unmaximize();
+          win.setBounds(was.cover.bounds);
+          win.setBounds(was.cover.bounds); // again: crossing to a screen with other scaling resizes the window
+          if (was.cover.maximized) win.maximize();
+        };
+        // if you put the window away while it filled the screen, resize it when you next open it
+        if (win.isMinimized()) win.once('restore', () => setTimeout(resize));
+        else if (!win.isVisible()) win.once('show', () => setTimeout(resize));
+        else resize();
       }
       if (was.hidden) win.hide(); else if (was.minimized) win.minimize();
       log(`alert dealt with: window back ${was.hidden ? 'to the tray' : was.minimized ? 'to minimized' : 'to normal'}`);

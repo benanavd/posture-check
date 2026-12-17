@@ -408,7 +408,7 @@ $('start').onclick=()=>{note(running?'pressed Pause':'pressed Start');running?pa
 $('reset').onclick=()=>{note('pressed Reset');reset()};
 $('test').onclick=()=>{ac();chimeAndSpeak(pick())};
 $('done').onclick=()=>{
-  if(alertFrom==='stand'){stand.viaCam?skipStand():stoodUp();if(desk&&stand.covered)desk.alertDone();return} // give the screen back right away
+  if(alertFrom==='stand'){stand.viaCam?skipStand():stoodUp();if(desk)desk.alertDone();return} // you've answered: put the window away right away
   bump();$('alert').classList.remove('on');stopVoice();
 };
 $('snooze').onclick=()=>{

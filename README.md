@@ -67,6 +67,9 @@ The desktop app works like the web page, but:
 - closing the window keeps it running in the tray. Right-click the tray icon to
   quit or to turn on **Start when I sign in**;
 - a stand request brings the window back up without taking the keyboard;
+- when an alert brings the window up, it goes back to the taskbar or tray once
+  you've sat up, stood up or pressed a button. If you opened the window
+  yourself, it stays open until you minimize it;
 - with **Pop up this window when it's time to stand or my posture is off**
   ticked, a stand request or posture warning brings the window to the front,
   on top of everything, with the camera view showing. It goes back where it
