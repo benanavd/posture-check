@@ -1,0 +1,41 @@
+# Installs the Mac app on GitHub's own Macs and checks that it starts.
+# There is no camera there, so camera checks still need a real Mac.
+name: Mac app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['desktop/**', 'tools/build_desktop_mac.sh', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/build_desktop_mac.sh --install
+      - name: Check that it is running
+        run: |
+          log="$HOME/Library/Application Support/Posture Check/events.log"
+          for _ in $(seq 30); do grep -q 'status: ' "$log" 2>/dev/null && break; sleep 3; done
+          cat "$log"
+          grep -q 'app started' "$log"
+          grep -q 'status: ' "$log"   # the page itself is running and reporting
+          pgrep -fl "$HOME/Applications/Posture Check.app/Contents/MacOS/"
+      - name: Check that it starts hidden and keeps time while hidden
+        run: |
+          app="$HOME/Applications/Posture Check.app"
+          log="$HOME/Library/Application Support/Posture Check/events.log"
+          pkill -f "$app/Contents/MacOS/"; sleep 5
+          rm -f "$log"
+          open -g "$app" --args --hidden
+          sleep 200
+          cat "$log"
+          if grep -q 'window show' "$log"; then echo 'the window opened by itself'; exit 1; fi
+          test "$(grep -c 'status: ' "$log")" -ge 2   # one a minute, unless macOS put it to sleep
+      - name: Check that it uninstalls
+        run: |
+          bash tools/build_desktop_mac.sh --uninstall
+          sleep 2
+          if pgrep -f "$HOME/Applications/Posture Check.app"; then exit 1; fi
+          if [ -e "$HOME/Applications/Posture Check.app" ]; then exit 1; fi
