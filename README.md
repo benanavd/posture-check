@@ -129,12 +129,17 @@ counts you as up when:
 
 - your shoulders rise by more than about a third of their width for
   3 seconds; or
-- you leave the picture for 10 seconds.
+- you leave the picture, move well away from the desk, or lie down, for
+  10 seconds.
 
-While you're up, the timer waits at a full interval and the posture check
-pauses. Once you've been back in your seat for 3 seconds, the countdown starts
-again from the full interval, even if you had paused it. Posture warnings resume 10 seconds later, giving
-you time to settle in. Each time you get up counts as a check-in.
+The clock stops the moment you get up, and the posture check pauses. After
+30 seconds up or away it counts as a break (change the time under **Standing or
+being away counts after at least**, 5 to 600 seconds): the clock goes back to the full
+interval and starts once you've been back in your seat for 3 seconds, even if
+you had paused it. If you're back sooner, the clock carries on from where it
+stopped; if you'd been asked to stand, it doesn't count and the request comes back. Posture warnings
+resume 10 seconds after you sit down, giving you time to settle in. Each break
+counts as a check-in.
 
 If it still thinks you're up while you're sitting there (say the camera moved
 or zoomed), it corrects itself once it has seen you sitting still with your
