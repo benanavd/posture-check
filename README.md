@@ -142,6 +142,14 @@ own calibration, so press **Calibrate** the first time you use a new one. If
 the chosen camera is unplugged, the app uses the default one until you turn the
 camera on again with it connected.
 
+**Take photo** copies a picture from the camera to the clipboard, ready to paste
+into another program. Press it to get ready: the posture and stand-up checks
+pause, but the clock keeps running (a reminder that comes due waits until you're
+done). Then press **Snap it** to take the picture, or **Cancel**. Either way, and
+after 2 minutes if you forget, the checks start again. It's the plain picture,
+without the posture lines and not mirrored like the preview. The app doesn't save
+it or send it anywhere.
+
 Pose detection is MediaPipe Pose Landmarker, running in the page. Video frames
 never leave your computer; the library (`@mediapipe/tasks-vision`, pinned to
 1.3.0) and the model (about 20 MB in all) are downloaded from a CDN the first
