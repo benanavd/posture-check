@@ -146,6 +146,18 @@ input[type=range]{width:100%;accent-color:var(--acc)}
           <option value="120">2 minutes, a little louder each time</option>
         </select>
         <label class="tog"><input type="checkbox" id="camShow"> Show the video preview</label>
+        <div id="photoBox" hidden>
+          <label for="photoKeep">Keep the last</label>
+          <div class="num">
+            <input type="number" id="photoKeep" min="0" max="1000" step="1" aria-describedby="photoHint">
+            <span>photos</span>
+          </div>
+          <p class="hint" id="photoHint" style="overflow-wrap:anywhere"></p>
+          <div class="row left" style="margin:10px 0 14px">
+            <button class="btn" id="photoPick">Change folder</button>
+            <button class="btn" id="photoOpen">Open folder</button>
+          </div>
+        </div>
         <p class="hint">Warnings use the tone, voice and notification settings below.</p>
       </section>
 
@@ -875,15 +887,30 @@ function photoEnd(label,why){
   if(photo.putAway)setTimeout(()=>{if(desk&&!photo.on&&!$('alert').classList.contains('on'))desk.alertDone()},1500);
 }
 // The plain picture, without the posture lines and not mirrored like the preview, so writing in it reads
-// normally. It goes to the clipboard only; it isn't saved or sent anywhere.
+// normally. It goes to the clipboard, and in the desktop app to the photo folder too; never off this computer.
 async function snap(){
   const v=$('camVid');if(!cam.stream||!v.videoWidth)return;
   try{
     const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
     const png=new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('no picture')),'image/png'));
-    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
-    photoEnd('Copied','copied to the clipboard');
+    const kept=keepPhoto(png); // on its own, so one can fail without the other
+    try{await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);photoEnd('Copied','copied to the clipboard')}
+    catch(e){photoEnd('Couldn’t copy','not copied ('+(e&&e.name||e)+')')}
+    await kept;
   }catch(e){photoEnd('Couldn’t copy','not copied ('+(e&&e.name||e)+')')}
+}
+// Desktop app: keep the last few photos in a folder (desktop/photos.js).
+async function keepPhoto(png){
+  if(!desk||!desk.photos)return;
+  try{const r=await desk.photos.save(new Uint8Array(await (await png).arrayBuffer()));if(r)note(`photo saved${r.removed?`, ${r.removed} old one${r.removed===1?'':'s'} deleted`:''}`)}
+  catch(e){note('photo not saved: '+(e&&e.message||e));camHint('The photo couldn’t be saved. Check the photo folder below.')}
+}
+if(desk&&desk.photos){
+  const show=s=>{$('photoKeep').value=s.keep;$('photoHint').textContent=s.keep?`Saved in ${s.dir}. When there are more, the oldest are deleted. 0 keeps none.`:'Photos are only copied, not saved.'};
+  $('photoBox').hidden=false;desk.photos.settings().then(show);
+  $('photoKeep').onchange=e=>desk.photos.keep(e.target.value).then(show);
+  $('photoPick').onclick=()=>desk.photos.pickFolder().then(show);
+  $('photoOpen').onclick=()=>desk.photos.openFolder();
 }
 $('snapBtn').onclick=()=>photo.on?snap():photoStart();
 $('snapCancel').onclick=()=>photoEnd('Take photo','cancelled');

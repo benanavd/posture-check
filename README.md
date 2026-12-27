@@ -116,8 +116,16 @@ into another program. Press it to get ready: the posture and stand-up checks
 pause, but the clock keeps running (a reminder that comes due waits until you're
 done). Then press **Snap it** to take the picture, or **Cancel**. Either way, and
 after 2 minutes if you forget, the checks start again. It's the plain picture,
-without the posture lines and not mirrored like the preview. The app doesn't save
-it or send it anywhere.
+without the posture lines and not mirrored like the preview, and the app never
+sends it anywhere.
+
+The desktop app also saves each photo in `Posture Check Photos` in your user
+folder and keeps the last 10. Change the number under **Keep the last** (0 saves
+none) and the place with **Change folder**; if you pick a folder that OneDrive or
+iCloud syncs, they will upload the photos. When a new photo goes over the number,
+the oldest are deleted for good. To keep one, rename it: only files still named
+like `Posture Check 2026-12-27 09.45.12.png` are deleted. Removing the app leaves
+the folder alone.
 
 Pose detection is MediaPipe Pose Landmarker, running in the page. Video frames
 never leave your computer; the library (`@mediapipe/tasks-vision`, pinned to

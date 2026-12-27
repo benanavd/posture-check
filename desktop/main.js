@@ -1,6 +1,6 @@
 // Posture Check desktop shell: runs index.html in its own window, keeps it
 // working while hidden, and lives in the system tray.
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, session, shell, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, session, shell, screen, nativeImage, dialog } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
@@ -187,6 +187,23 @@ function run() {
       log(`alert dealt with: window back ${was.hidden ? 'to the tray' : was.minimized ? 'to minimized' : 'to normal'}`);
     });
     win.on('focus', () => win.flashFrame(false));
+
+    // Photos taken with "Take photo". The default folder is outside Pictures and Documents, which
+    // OneDrive and iCloud often upload.
+    const photos = require('./photos')(path.join(app.getPath('userData'), 'photos.json'),
+      path.join(app.getPath('home'), NAME + ' Photos'));
+    const answer = (name, fn) => ipcMain.handle(name, (e, arg) => {
+      if (!win || e.sender !== win.webContents) throw new Error('not allowed');
+      return fn(arg);
+    });
+    answer('photo-settings', () => photos.get());
+    answer('photo-keep', (n) => photos.setKeep(n));
+    answer('photo-save', (data) => photos.save(data));
+    answer('photo-open', () => shell.openPath(photos.makeDir()));
+    answer('photo-folder', async () => {
+      const r = await dialog.showOpenDialog(win, { title: 'Where to keep photos', defaultPath: photos.get().dir, properties: ['openDirectory', 'createDirectory'] });
+      return r.canceled || !r.filePaths[0] ? photos.get() : photos.setDir(r.filePaths[0]);
+    });
 
     // Event log (events.log in the settings folder): what the page reports, plus what
     // happens to the window. Kept to about 1 MB across two files.
