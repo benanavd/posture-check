@@ -69,7 +69,7 @@ res="$app/Contents/Resources"
 rm -f "$res/default_app.asar" "$res/electron.icns"
 mkdir "$res/app"
 cp "$root/index.html" "$root/voices.js" "$res/app/"
-for f in main.js mac.js preload.js package.json icon.png trayTemplate.png trayTemplate@2x.png; do cp "$root/desktop/$f" "$res/app/"; done
+for f in main.js mac.js photos.js preload.js package.json icon.png trayTemplate.png trayTemplate@2x.png; do cp "$root/desktop/$f" "$res/app/"; done
 cp "$root/desktop/icon.icns" "$res/icon.icns"
 
 plist="$app/Contents/Info.plist"

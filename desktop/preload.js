@@ -9,5 +9,12 @@ contextBridge.exposeInMainWorld('postureDesktop', {
   alertDone: () => ipcRenderer.send('alert-done'),
   onSound: (cb) => { ipcRenderer.on('sound', (_e, s) => cb({ ...s })); ipcRenderer.send('sound?'); },
   onPopped: (cb) => ipcRenderer.on('popped', () => cb()),
+  photos: {
+    settings: () => ipcRenderer.invoke('photo-settings'),
+    keep: (n) => ipcRenderer.invoke('photo-keep', Number(n)),
+    save: (bytes) => ipcRenderer.invoke('photo-save', bytes),
+    pickFolder: () => ipcRenderer.invoke('photo-folder'),
+    openFolder: () => ipcRenderer.invoke('photo-open'),
+  },
   log: (msg) => ipcRenderer.send('log', String(msg)),
 });
