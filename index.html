@@ -38,6 +38,7 @@ button,select,input{font:inherit;font-size:16px;color:inherit}
 .btn{min-height:46px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:700}
 .btn.main{background:var(--acc);border-color:var(--acc);color:#2a1408}
 .btn:hover{border-color:var(--acc2)}
+.btn:disabled{opacity:.4;cursor:default;border-color:var(--line)}
 :focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 .stats{color:var(--soft);font-size:15px;text-align:center}
 .alert{display:none;width:100%;background:light-dark(#fff1e9,#3a2a22);border:1px solid var(--acc);border-radius:18px;padding:16px 18px;text-align:center}
@@ -117,6 +118,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <div class="row left">
           <button class="btn main" id="camBtn">Turn on camera</button>
           <button class="btn" id="calBtn" disabled>Calibrate</button>
+        </div>
+        <div class="row left" style="margin-top:10px">
+          <button class="btn" id="snapBtn" disabled>Take photo</button>
+          <button class="btn" id="snapCancel" disabled>Cancel</button>
         </div>
         <p class="hint" id="camHint" style="margin-bottom:16px">Sit so your head and both shoulders are in view, sit tall, then press Calibrate.</p>
         <label for="camSel">Camera</label>
@@ -339,6 +344,7 @@ const setLeft=ms=>{target=Date.now()+ms;away.left=ms};
 const upFor=()=>(away.backSince||Date.now())-away.since;
 function holdClock(now){if(!away.since)Object.assign(away,{since:now,left:running?Math.max(0,target-now):remain,done:false});}
 function freeClock(){if(!away.since)return;away.since=0;away.done=false;target=Date.now()+away.left}
+const photo={on:false,since:0,label:0,putAway:false}; // see photoStart()
 const C=552.92;
 const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`};
@@ -367,6 +373,7 @@ function render(){
 function loop(){
   if(!running)return;
   if(away.on||(away.since&&!stand.pending)){render();return} // the clock is stopped
+  if(photo.on){render();return} // the clock runs on, but a reminder waits until you've taken the photo
   if(stand.pending){ // remind again every minute: banner, pop-up or notification, and voice
     // desktop app: you haven't answered, so fill the screen (but not while you're already getting up)
     if(desk&&S.cover&&!stand.covered&&!away.outSince&&Date.now()-stand.askedAt>=S.cover*1000){stand.covered=true;desk.cover()}
@@ -474,7 +481,7 @@ if(desk){
   desk.onPopped(()=>{window.scrollTo({top:0});if(document.activeElement)document.activeElement.blur()}); // typing meant for another app must not press a button; the banner and the camera view are both near the top
   // tell the app when the alert has been dealt with, so a popped-up window can go back where it was
   let alertWasOn=false; // report only the moment the banner goes away, not every class change
-  new MutationObserver(()=>{const on=$('alert').classList.contains('on');if(alertWasOn&&!on){note('alert closed');desk.alertDone()}alertWasOn=on}).observe($('alert'),{attributes:true,attributeFilter:['class']});
+  new MutationObserver(()=>{const on=$('alert').classList.contains('on');if(alertWasOn&&!on){note('alert closed');if(photo.on)photo.putAway=true;else desk.alertDone()}alertWasOn=on}).observe($('alert'),{attributes:true,attributeFilter:['class']});
 }
 drawPresets();notifyHint();stats();reset();
 start(); // the reminder runs from the moment the app opens; Pause stops it
@@ -631,6 +638,7 @@ function camWarn(st){
 }
 function camTick(){
   if(cam.calibrating)return;
+  if(photo.on){if(Date.now()-photo.since>=PHOTO_MAX)photoEnd('Take photo','timed out');return}
   const s=sample();if(!s)return;
   const now=Date.now();
   // while a stand request is open (or you look to be getting up), log what the camera sees every 2 s
@@ -670,7 +678,7 @@ function camTick(){
 }
 async function calibrate(){
   if(!cam.stream||!cam.lm)return;
-  $('camSel').disabled=true;cam.calibrating=true;$('calBtn').disabled=true;
+  $('camSel').disabled=true;cam.calibrating=true;$('calBtn').disabled=$('snapBtn').disabled=true;
   // about 3 s of samples; keep going a little longer if the browser was slow to deliver frames
   const got=[],shs=[],end=Date.now()+3000,giveUp=end+5000;let lastTip='';
   while(Date.now()<end||(got.length<8&&Date.now()<giveUp)){
@@ -678,7 +686,7 @@ async function calibrate(){
     const s=sample();if(s){draw(s.lm);if(s.m.why)lastTip=s.m.tip;else{got.push(s.m);if(s.sh)shs.push(s.sh)}}
     await new Promise(r=>setTimeout(r,200));
   }
-  cam.calibrating=false;$('calBtn').disabled=$('camSel').disabled=false;
+  cam.calibrating=false;$('calBtn').disabled=$('camSel').disabled=$('snapBtn').disabled=false;
   if(got.length<5){camHint(lastTip||'I couldn’t see you clearly. Get your head and both shoulders in the picture, then try again.');return}
   const med=k=>{const a=got.map(m=>m[k]).sort((x,y)=>x-y);return a[a.length>>1]};
   S.camBase={rise:med('rise'),width:med('width'),sTilt:med('sTilt'),hTilt:med('hTilt')};S.camBases[cam.name]=S.camBase;save();
@@ -732,7 +740,7 @@ async function camStart(){
   }
   if(!cam.stream)return; // turned off while loading
   S.camAuto=true;save();note(`camera on (${$('camVid').videoWidth}x${$('camVid').videoHeight})`);
-  $('camBtn').disabled=$('camSel').disabled=false;$('camBtn').textContent='Turn off camera';$('calBtn').disabled=false;
+  $('camBtn').disabled=$('camSel').disabled=false;$('camBtn').textContent='Turn off camera';$('calBtn').disabled=$('snapBtn').disabled=false;
   camReadyHint();
   cam.ema=null;cam.badSince=0;cam.goodSince=0;cam.armed=true;
   cam.stopTick=ticker(camTick,1000);camTick();
@@ -825,6 +833,7 @@ function comeBack(){
   }else{note(`back after ${secs} s: ${running?'clock carries on at '+fmt(left):'timer still paused'}`);render()}
 }
 function camStop(){
+  photoEnd('Take photo','stopped');
   cam.seat=null;
   note('camera off');
   // without the camera there's no way to see you return, so carry on now
@@ -833,10 +842,51 @@ function camStop(){
   if(cam.stopTick)cam.stopTick();cam.stopTick=null;
   if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;
   $('camVid').srcObject=null;$('camBox').hidden=true;cam.state='';
-  $('camBtn').disabled=$('camSel').disabled=false;$('camBtn').textContent='Turn on camera';$('calBtn').disabled=true;
+  $('camBtn').disabled=$('camSel').disabled=false;$('camBtn').textContent='Turn on camera';$('calBtn').disabled=$('snapBtn').disabled=true;
 }
 $('camBtn').onclick=()=>{if(cam.stream){camStop();S.camAuto=false;save();camHint('Camera is off.')}else camStart()};
 $('calBtn').onclick=calibrate;
+// Taking a photo: "Take photo" pauses the camera checks (posture, and whether you're up or away, since
+// what you hold up can hide you) while the clock keeps running. "Snap it" copies the picture and "Cancel"
+// doesn't; both go back to normal, and so does forgetting about it for PHOTO_MAX.
+const PHOTO_MAX=120000;
+function snapLabel(t){const b=$('snapBtn');clearTimeout(photo.label);b.textContent=t;if(t!=='Snap it')photo.label=setTimeout(()=>{b.textContent='Take photo'},2500)}
+function photoStart(){
+  if(!cam.stream||cam.calibrating||photo.on)return;
+  if(away.on)comeBack(); // you're clearly at the computer
+  freeClock();away.outSince=0;away.sawUp=false;
+  photo.on=true;photo.since=Date.now();photo.putAway=false;
+  if(alertFrom==='cam')$('alert').classList.remove('on');
+  stopVoice();
+  snapLabel('Snap it');$('snapBtn').classList.add('main');$('snapCancel').disabled=false;$('calBtn').disabled=$('camSel').disabled=true;
+  $('camBox').classList.remove('nopreview');cam.state='';setPill('','Taking a photo: checks paused');
+  const cv=$('camCv');cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+  camHint('Get ready, then press Snap it. The picture is copied so you can paste it.');note('taking a photo: camera checks paused');render();
+}
+function photoEnd(label,why){
+  if(!photo.on)return;
+  photo.on=false;note(`photo ${why}: camera checks resume`);
+  snapLabel(label);$('snapBtn').classList.remove('main');$('snapCancel').disabled=true;$('calBtn').disabled=$('camSel').disabled=false;
+  $('camBox').classList.toggle('nopreview',!S.camShow);
+  cam.ema=null;cam.badSince=0;cam.goodSince=0;cam.armed=true;cam.tipShown=false;setPill('','Watching…');camReadyHint();
+  const now=Date.now();stand.quietUntil=Math.max(stand.quietUntil,now+10000); // a moment to settle before posture warnings
+  if(stand.pending)Object.assign(stand,{lastNag:now,askedAt:now,covered:false});
+  // an alert ended meanwhile: the desktop window can go back where it was, once you've seen the result
+  if(photo.putAway)setTimeout(()=>{if(desk&&!photo.on&&!$('alert').classList.contains('on'))desk.alertDone()},1500);
+}
+// The plain picture, without the posture lines and not mirrored like the preview, so writing in it reads
+// normally. It goes to the clipboard only; it isn't saved or sent anywhere.
+async function snap(){
+  const v=$('camVid');if(!cam.stream||!v.videoWidth)return;
+  try{
+    const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+    const png=new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('no picture')),'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+    photoEnd('Copied','copied to the clipboard');
+  }catch(e){photoEnd('Couldn’t copy','not copied ('+(e&&e.name||e)+')')}
+}
+$('snapBtn').onclick=()=>photo.on?snap():photoStart();
+$('snapCancel').onclick=()=>photoEnd('Take photo','cancelled');
 $('camSel').onchange=async e=>{
   const o=e.target.selectedOptions[0];
   S.camPick=o.value?{id:o.value,label:o.text.replace(/ \(not connected\)$/,'')}:null;save();

@@ -58,14 +58,14 @@ function run() {
   };
 
   app.whenReady().then(() => {
-    // Only this app's own page gets the camera and notifications; nothing else is granted.
+    // Only this app's own page gets the camera, notifications and copying to the clipboard; nothing else is granted.
     const ours = (wc) => !!wc && wc.getURL().startsWith(PAGE);
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
       const media = perm === 'media' && (details.mediaTypes || []).every((t) => t === 'video');
-      cb(ours(wc) && (media || perm === 'notifications'));
+      cb(ours(wc) && (media || perm === 'notifications' || perm === 'clipboard-sanitized-write'));
     });
     session.defaultSession.setPermissionCheckHandler((wc, perm) =>
-      ours(wc) && (perm === 'media' || perm === 'notifications'));
+      ours(wc) && (perm === 'media' || perm === 'notifications' || perm === 'clipboard-sanitized-write'));
 
     const icon = path.join(__dirname, 'icon.png');
     win = new BrowserWindow({
